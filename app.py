@@ -90,9 +90,11 @@ class OsuCollectApp(tk.Tk):
         self.set_statuses: dict[int, str] = {}
         self.map_search_var = tk.StringVar(value="")
         self.map_sort_var = tk.StringVar(value="Artist A–Z")
+        raw_collected_mapsets = self.config_data.get("collected_mapsets", [])
+        if not isinstance(raw_collected_mapsets, (list, tuple, set)):
+            raw_collected_mapsets = []
         self.collected_set_ids: set[int] = {
-            int(value) for value in self.config_data.get("collected_mapsets", [])
-            if str(value).isdigit()
+            int(value) for value in raw_collected_mapsets if str(value).isdigit()
         }
         self.selected_set_id: int | None = None
         self.cover_cache: dict[int, ImageTk.PhotoImage] = {}
@@ -1686,6 +1688,9 @@ class OsuCollectApp(tk.Tk):
                     set_id = int(event.get("set_id", 0))
                     self.cover_requests.discard(set_id)
                     photo = ImageTk.PhotoImage(event["image"], master=self)
+                    if len(self.cover_cache) >= 80 and set_id not in self.cover_cache:
+                        oldest_id = next(iter(self.cover_cache))
+                        self.cover_cache.pop(oldest_id, None)
                     self.cover_cache[set_id] = photo
                     if self.selected_set_id == set_id and hasattr(self, "detail_cover") and self.detail_cover.winfo_exists():
                         self.detail_cover.configure(image=photo, text="")
