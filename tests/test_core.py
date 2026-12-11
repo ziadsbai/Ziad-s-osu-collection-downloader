@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import core
+from collector_browser import collection_id_from_url
 
 
 SAMPLE = {
@@ -68,6 +69,16 @@ BEATMAPS_PAGE = {
 
 
 class CoreTests(unittest.TestCase):
+    def test_browser_accepts_only_osucollector_collection_urls(self):
+        self.assertEqual(
+            collection_id_from_url("https://osucollector.com/collections/1867/aim-control"),
+            1867,
+        )
+        self.assertEqual(collection_id_from_url("https://www.osucollector.com/collections/42"), 42)
+        self.assertIsNone(collection_id_from_url("https://example.com/collections/42"))
+        self.assertIsNone(collection_id_from_url("https://osucollector.com/users/42"))
+        self.assertIsNone(collection_id_from_url("javascript:alert(1)"))
+
     def test_extract_numeric_or_url_id(self):
         self.assertEqual(core.extract_collection_id("1867"), 1867)
         self.assertEqual(core.extract_collection_id("https://osucollector.com/collections/1867/aim-control"), 1867)
@@ -117,6 +128,47 @@ class CoreTests(unittest.TestCase):
             ("Camellia — Exit This Earth's Atomosphere", 12345),
             [(event["map_name"], event["set_id"]) for event in progress_events],
         )
+
+    def test_beatmapset_filename_includes_artist_title_and_set_id(self):
+        beatmapset = core.BeatmapSet(
+            set_id=12345,
+            checksums=(),
+            beatmap_ids=(),
+            artist="Camellia",
+            title="Exit This Earth's Atomosphere",
+        )
+        self.assertEqual(
+            core.beatmapset_filename(beatmapset),
+            "Camellia - Exit This Earth's Atomosphere [12345].osz",
+        )
+
+    def test_beatmapset_filename_removes_windows_invalid_characters(self):
+        beatmapset = core.BeatmapSet(
+            set_id=42, checksums=(), beatmap_ids=(),
+            artist='A/B:C*D?', title='Song "Title"',
+        )
+        filename = core.beatmapset_filename(beatmapset)
+        self.assertTrue(filename.endswith(" [42].osz"))
+        self.assertFalse(any(char in filename for char in '<>:"/\\|?*'))
+
+    def test_legacy_id_only_archive_is_renamed_without_redownloading(self):
+        beatmapset = core.BeatmapSet(
+            set_id=12345, checksums=(), beatmap_ids=(),
+            artist="Camellia", title="Exit This Earth's Atomosphere",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            legacy = folder / "12345.osz"
+            with core.zipfile.ZipFile(legacy, "w") as archive:
+                archive.writestr("difficulty.osu", "osu file")
+            result = core._download_set(
+                beatmapset, folder, True, False, core.threading.Event()
+            )
+            named = folder / core.beatmapset_filename(beatmapset)
+            self.assertEqual(result[1], "skipped")
+            self.assertIn(named.name, result[2])
+            self.assertTrue(named.exists())
+            self.assertFalse(legacy.exists())
 
     def test_collection_db_has_header_and_checksum_strings(self):
         payload = core.build_collection_db("My Maps", [
