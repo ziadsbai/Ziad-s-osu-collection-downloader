@@ -1033,6 +1033,8 @@ class OsuCollectApp(tk.Tk):
                     parts.append(f"{diff.bpm:g} BPM")
                 if diff.length_seconds is not None:
                     parts.append(self._format_duration(diff.length_seconds))
+                if diff.mode:
+                    parts.append(diff.mode)
                 if diff.mods:
                     parts.append("+".join(diff.mods))
                 self.detail_difficulties.insert("end", " · ".join(parts) + "\n")
