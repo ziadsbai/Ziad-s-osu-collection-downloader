@@ -47,9 +47,9 @@ BEATMAPS_PAGE = {
             "checksum": "1123456789abcdef0123456789abcdef",
             "version": "Galaxy Collapse",
             "beatmapset": {
-                "artist": "Kurokotei",
-                "title": "Galaxy Collapse",
-                "creator": "Kurokotei",
+                "artist": "Camellia",
+                "title": "Exit This Earth's Atomosphere",
+                "creator": "Camellia",
             },
         },
         {
@@ -88,10 +88,10 @@ class CoreTests(unittest.TestCase):
             collection = core.fetch_collection("1867")
 
         first = collection.beatmapsets[0]
-        self.assertEqual(first.artist, "Kurokotei")
-        self.assertEqual(first.title, "Galaxy Collapse")
-        self.assertEqual(first.creator, "Kurokotei")
-        self.assertEqual(first.display_name, "Kurokotei — Galaxy Collapse")
+        self.assertEqual(first.artist, "Camellia")
+        self.assertEqual(first.title, "Exit This Earth's Atomosphere")
+        self.assertEqual(first.creator, "Camellia")
+        self.assertEqual(first.display_name, "Camellia — Exit This Earth's Atomosphere")
         self.assertEqual(collection.set_count, 2)
 
     def test_download_progress_contains_map_name_and_set_id(self):
@@ -114,7 +114,7 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(len(progress_events), 2)
         self.assertTrue(all("map_name" in event and "set_id" in event for event in progress_events))
         self.assertIn(
-            ("Kurokotei — Galaxy Collapse", 12345),
+            ("Camellia — Exit This Earth's Atomosphere", 12345),
             [(event["map_name"], event["set_id"]) for event in progress_events],
         )
 
