@@ -49,6 +49,7 @@ class BeatmapSet:
     title: str = ""
     artist: str = ""
     creator: str = ""
+    difficulties: tuple[BeatmapDifficulty, ...] = ()
 
     @property
     def display_name(self) -> str:
@@ -56,6 +57,64 @@ class BeatmapSet:
         if self.artist and self.title:
             return f"{self.artist} — {self.title}"
         return self.title or self.artist or f"Beatmapset {self.set_id}"
+
+
+@dataclass(frozen=True)
+class BeatmapDifficulty:
+    beatmap_id: int
+    version: str = ""
+    stars: float | None = None
+    bpm: float | None = None
+    length_seconds: int | None = None
+    mode: str = ""
+    mods: tuple[str, ...] = ()
+
+
+def _difficulty_from_payload(payload: dict) -> BeatmapDifficulty | None:
+    """Extract optional per-difficulty metadata without assuming API fields exist."""
+    try:
+        beatmap_id = int(payload.get("id"))
+    except (TypeError, ValueError):
+        return None
+
+    def optional_float(*values: object) -> float | None:
+        for value in values:
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                continue
+            if number >= 0 and number < float("inf"):
+                return number
+        return None
+
+    raw_mods = payload.get("mods") or payload.get("required_mods") or ()
+    if isinstance(raw_mods, str):
+        mods = tuple(part.strip() for part in raw_mods.replace("+", ",").split(",") if part.strip())
+    elif isinstance(raw_mods, (list, tuple)):
+        mods = tuple(
+            str(item.get("acronym") or item.get("name") or "").strip()
+            if isinstance(item, dict) else str(item).strip()
+            for item in raw_mods
+        )
+        mods = tuple(item for item in mods if item)
+    else:
+        mods = ()
+
+    raw_length = payload.get("total_length") or payload.get("length")
+    try:
+        length_seconds = max(0, int(float(raw_length))) if raw_length is not None else None
+    except (TypeError, ValueError):
+        length_seconds = None
+
+    return BeatmapDifficulty(
+        beatmap_id=beatmap_id,
+        version=str(payload.get("version") or payload.get("difficulty_name") or "").strip(),
+        stars=optional_float(payload.get("difficulty_rating"), payload.get("star_rating"), payload.get("stars")),
+        bpm=optional_float(payload.get("bpm")),
+        length_seconds=length_seconds,
+        mode=str(payload.get("mode") or payload.get("mode_name") or "").strip(),
+        mods=mods,
+    )
 
 
 @dataclass(frozen=True)
@@ -148,12 +207,17 @@ def fetch_collection(value: str) -> Collection:
             "title": str(raw_meta.get("title") or raw_meta.get("title_unicode") or "").strip(),
             "artist": str(raw_meta.get("artist") or raw_meta.get("artist_unicode") or "").strip(),
             "creator": str(raw_meta.get("creator") or "").strip(),
+            "difficulties": {},
         }
         for beatmap in item.get("beatmaps", []) or []:
             if not isinstance(beatmap, dict):
                 continue
             try:
-                records[set_id]["beatmap_ids"].append(int(beatmap.get("id")))
+                beatmap_id = int(beatmap.get("id"))
+                records[set_id]["beatmap_ids"].append(beatmap_id)
+                difficulty = _difficulty_from_payload(beatmap)
+                if difficulty is not None:
+                    records[set_id]["difficulties"][beatmap_id] = difficulty
             except (TypeError, ValueError):
                 pass
             checksum = str(beatmap.get("checksum") or "").strip().lower()
@@ -195,7 +259,7 @@ def fetch_collection(value: str) -> Collection:
                 continue
             record = records.get(set_id)
             if record is None:
-                record = {"checksums": [], "beatmap_ids": [], "title": "", "artist": "", "creator": ""}
+                record = {"checksums": [], "beatmap_ids": [], "title": "", "artist": "", "creator": "", "difficulties": {}}
                 records[set_id] = record
             title = str(meta.get("title") or meta.get("title_unicode") or beatmap.get("title") or "").strip()
             artist = str(meta.get("artist") or meta.get("artist_unicode") or beatmap.get("artist") or "").strip()
@@ -210,6 +274,9 @@ def fetch_collection(value: str) -> Collection:
                 beatmap_id = int(beatmap.get("id"))
                 if beatmap_id not in record["beatmap_ids"]:
                     record["beatmap_ids"].append(beatmap_id)
+                difficulty = _difficulty_from_payload(beatmap)
+                if difficulty is not None:
+                    record["difficulties"][beatmap_id] = difficulty
             except (TypeError, ValueError):
                 pass
             checksum = str(beatmap.get("checksum") or "").strip().lower()
@@ -239,6 +306,7 @@ def fetch_collection(value: str) -> Collection:
             title=record["title"],
             artist=record["artist"],
             creator=record["creator"],
+            difficulties=tuple(record["difficulties"].values()),
         )
         for set_id, record in records.items()
     ]
