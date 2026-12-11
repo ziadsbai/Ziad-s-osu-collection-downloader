@@ -71,8 +71,8 @@ TOOLBAR_SCRIPT = r"""
 
     const style = document.createElement('style');
     style.id = barId + '-style';
-    style.textContent = \`
-      #\${barId} {
+    style.textContent = `
+      #${barId} {
         position: fixed; z-index: 2147483647; right: 18px; bottom: 18px;
         display: flex; align-items: center; gap: 8px; padding: 10px;
         color: #f4f6ff; background: rgba(11, 19, 35, .96);
@@ -80,16 +80,16 @@ TOOLBAR_SCRIPT = r"""
         box-shadow: 0 12px 38px rgba(0,0,0,.34);
         font: 12px/1.2 'Segoe UI', sans-serif; backdrop-filter: blur(14px);
       }
-      #\${barId} .ziads-status { margin: 0 5px; color: #b8c6df; max-width: 210px; }
-      #\${barId} button {
+      #${barId} .ziads-status { margin: 0 5px; color: #b8c6df; max-width: 210px; }
+      #${barId} button {
         border: 0; border-radius: 9px; padding: 9px 12px; cursor: pointer;
         color: #f4f6ff; background: #263957; font: 600 12px 'Segoe UI', sans-serif;
       }
-      #\${barId} button:hover { background: #365071; }
-      #\${barId} button:disabled { opacity: .45; cursor: not-allowed; }
-      #\${barId} .ziads-import { background: #ff5f9f; color: white; }
-      #\${barId} .ziads-import:hover { background: #ff83b7; }
-    \`;
+      #${barId} button:hover { background: #365071; }
+      #${barId} button:disabled { opacity: .45; cursor: not-allowed; }
+      #${barId} .ziads-import { background: #ff5f9f; color: white; }
+      #${barId} .ziads-import:hover { background: #ff83b7; }
+    `;
     document.head.appendChild(style);
 
     const bar = document.createElement('div');
@@ -200,8 +200,8 @@ def run_browser(port: int, token: str) -> None:
     def inject_toolbar(*_args) -> None:
         try:
             window.evaluate_js(TOOLBAR_SCRIPT)
-        except Exception:
-            pass
+        except Exception as exc:
+            bridge.report_error(f"Could not add the Download collection button: {exc}")
 
     window.events.loaded += inject_toolbar
     try:
