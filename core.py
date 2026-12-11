@@ -200,11 +200,11 @@ def fetch_collection(value: str) -> Collection:
             title = str(meta.get("title") or meta.get("title_unicode") or beatmap.get("title") or "").strip()
             artist = str(meta.get("artist") or meta.get("artist_unicode") or beatmap.get("artist") or "").strip()
             creator = str(meta.get("creator") or beatmap.get("creator") or "").strip()
-            if title:
+            if title and not record["title"]:
                 record["title"] = title
-            if artist:
+            if artist and not record["artist"]:
                 record["artist"] = artist
-            if creator:
+            if creator and not record["creator"]:
                 record["creator"] = creator
             try:
                 beatmap_id = int(beatmap.get("id"))
