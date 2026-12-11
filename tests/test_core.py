@@ -37,6 +37,11 @@ BEATMAPS_PAGE = {
             "beatmapset_id": 12345,
             "checksum": "0123456789abcdef0123456789abcdef",
             "version": "Another",
+            "difficulty_rating": 5.24,
+            "bpm": 180,
+            "total_length": 142,
+            "mode": "osu",
+            "mods": ["HD"],
             "beatmapset": {
                 "artist": "Camellia",
                 "title": "Exit This Earth's Atomosphere",
@@ -140,6 +145,23 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(first.creator, "Camellia")
         self.assertEqual(first.display_name, "Camellia — Exit This Earth's Atomosphere")
         self.assertEqual(collection.set_count, 2)
+
+    def test_fetch_collection_parses_optional_difficulty_metadata(self):
+        def fake_request(url, timeout=25):
+            return BEATMAPS_PAGE if "beatmapsV2" in url else SAMPLE
+
+        with patch.object(core, "_request_json", side_effect=fake_request):
+            collection = core.fetch_collection("1867")
+
+        first = collection.beatmapsets[0]
+        self.assertEqual(len(first.difficulties), 2)
+        self.assertEqual(first.difficulties[0].version, "Another")
+        self.assertEqual(first.difficulties[0].stars, 5.24)
+        self.assertEqual(first.difficulties[0].bpm, 180)
+        self.assertEqual(first.difficulties[0].length_seconds, 142)
+        self.assertEqual(first.difficulties[0].mode, "osu")
+        self.assertEqual(first.difficulties[0].mods, ("HD",))
+        self.assertIsNone(first.difficulties[1].stars)
 
     def test_download_progress_contains_map_name_and_set_id(self):
         def fake_request(url, timeout=25):
