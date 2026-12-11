@@ -510,7 +510,7 @@ class OsuCollectApp(tk.Tk):
 
         tk.Label(
             input_card,
-            text="Paste a collection link or browse osu!collector above. Open a collection and click ‘Use this collection’ to import it here.",
+            text="Paste a collection link or browse osu!collector above. Open a collection and click ‘Download collection’ once. It will start automatically.",
             bg=COLORS["panel"],
             fg=COLORS["muted"],
             font=(FONT, 9),
@@ -1099,14 +1099,17 @@ class OsuCollectApp(tk.Tk):
 
     def _start_download(self, *, retry: bool = False) -> None:
         if self.is_downloading or not self.collection:
+            self._release_collector_request()
             return
         output = self.output_var.get().strip()
         if not output:
+            self._release_collector_request()
             messagebox.showwarning("Choose a folder", "Select where the .osz files and collection.db should be saved.")
             return
         try:
             threads = max(1, min(20, int(self.threads_var.get())))
         except (ValueError, tk.TclError):
+            self._release_collector_request()
             messagebox.showwarning("Invalid thread count", "Parallel downloads must be between 1 and 20.")
             return
         self.threads_var.set(threads)
@@ -1151,6 +1154,16 @@ class OsuCollectApp(tk.Tk):
                 self.events.put({"type": "run_error", "error": str(exc)})
 
         threading.Thread(target=task, name="osu-download-run", daemon=True).start()
+
+    def _start_download_from_browser(self) -> None:
+        """Start the queue then bring its progress page to the foreground."""
+        self._start_download()
+        if self.is_downloading:
+            try:
+                self.deiconify()
+                self.lift()
+            except tk.TclError:
+                pass
 
     def _retry_failed(self) -> None:
         if not self.collection or self.is_downloading:
@@ -1284,7 +1297,7 @@ class OsuCollectApp(tk.Tk):
         if self.download_after_inspection:
             self.download_after_inspection = False
             self._append_log("Collection metadata is ready. Starting the download automatically.")
-            self.after(120, self._start_download)
+            self.after(120, self._start_download_from_browser)
 
     def _on_progress(self, event: dict) -> None:
         if event.get("type") != "progress":
