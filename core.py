@@ -87,7 +87,7 @@ def _difficulty_from_payload(payload: dict) -> BeatmapDifficulty | None:
                 return number
         return None
 
-    raw_mods = payload.get("mods") or payload.get("required_mods") or ()
+    raw_mods = payload.get("mods") or payload.get("required_mods") or payload.get("requiredMods") or ()
     if isinstance(raw_mods, str):
         mods = tuple(part.strip() for part in raw_mods.replace("+", ",").split(",") if part.strip())
     elif isinstance(raw_mods, (list, tuple)):
@@ -100,7 +100,7 @@ def _difficulty_from_payload(payload: dict) -> BeatmapDifficulty | None:
     else:
         mods = ()
 
-    raw_length = payload.get("total_length") or payload.get("length")
+    raw_length = payload.get("total_length") or payload.get("totalLength") or payload.get("length")
     try:
         length_seconds = max(0, int(float(raw_length))) if raw_length is not None else None
     except (TypeError, ValueError):
@@ -109,10 +109,13 @@ def _difficulty_from_payload(payload: dict) -> BeatmapDifficulty | None:
     return BeatmapDifficulty(
         beatmap_id=beatmap_id,
         version=str(payload.get("version") or payload.get("difficulty_name") or "").strip(),
-        stars=optional_float(payload.get("difficulty_rating"), payload.get("star_rating"), payload.get("stars")),
+        stars=optional_float(
+            payload.get("difficulty_rating"), payload.get("difficultyRating"),
+            payload.get("star_rating"), payload.get("starRating"), payload.get("stars"),
+        ),
         bpm=optional_float(payload.get("bpm")),
         length_seconds=length_seconds,
-        mode=str(payload.get("mode") or payload.get("mode_name") or "").strip(),
+        mode=str(payload.get("mode") or payload.get("mode_name") or payload.get("modeName") or "").strip(),
         mods=mods,
     )
 
