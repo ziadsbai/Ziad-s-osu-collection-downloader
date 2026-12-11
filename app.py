@@ -25,7 +25,7 @@ from core import (
 from collector_browser import collection_id_from_url
 
 APP_NAME = "Ziad's osu collection downloader"
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 
 COLORS = {
     "bg": "#080D19",
@@ -87,6 +87,9 @@ class OsuCollectApp(tk.Tk):
         self.collector_callback_server: ThreadingHTTPServer | None = None
         self.collector_callback_token = ""
         self.collector_browser_process: subprocess.Popen | None = None
+        self.collector_request_lock = threading.Lock()
+        self.collector_request_pending = False
+        self.download_after_inspection = False
         self._animation_phase = 0.0
         self._activity_phase = 0
 
@@ -977,14 +980,19 @@ class OsuCollectApp(tk.Tk):
                         raise ValueError("Invalid request size.")
                     payload = json.loads(self.rfile.read(length).decode("utf-8"))
                     kind = payload.get("type")
-                    if kind == "select":
+                    if kind == "download":
                         url = str(payload.get("url", ""))
                         collection_id = collection_id_from_url(url)
                         if collection_id is None:
-                            self._reply(400, {"ok": False, "message": "Not an osu!collector collection URL."})
+                            self._reply(400, {"ok": False, "message": "Open an osu!collector collection page first."})
                             return
-                        app.events.put({"type": "collector_selected", "collection_id": collection_id})
-                        self._reply(200, {"ok": True, "collection_id": collection_id})
+                        with app.collector_request_lock:
+                            if app.collector_request_pending or app.is_inspecting or app.is_downloading:
+                                self._reply(409, {"ok": False, "message": "The downloader is already busy. Finish the current task first."})
+                                return
+                            app.collector_request_pending = True
+                            app.events.put({"type": "collector_download", "collection_id": collection_id})
+                        self._reply(200, {"ok": True, "collection_id": collection_id, "message": "Preparing collection download…"})
                         return
                     if kind == "error":
                         app.events.put({
@@ -1029,21 +1037,30 @@ class OsuCollectApp(tk.Tk):
                 stderr=subprocess.DEVNULL,
                 close_fds=True,
             )
-            self.status_line.configure(text="osu!collector opened in the app browser. Choose a collection and click ‘Use this collection’.")
+            self.status_line.configure(text="osu!collector opened. Open a collection and click ‘Download collection’ once.")
         except OSError as exc:
             messagebox.showerror("Could not open browser", str(exc))
 
-    def _on_collector_selected(self, collection_id: int) -> None:
+    def _release_collector_request(self) -> None:
+        with self.collector_request_lock:
+            self.collector_request_pending = False
+
+    def _on_collector_download_requested(self, collection_id: int) -> None:
         if collection_id <= 0:
+            self._release_collector_request()
             return
         if self.is_downloading or self.is_inspecting:
-            messagebox.showinfo("Downloader busy", "Finish the current operation before importing another collection.")
+            self._release_collector_request()
+            messagebox.showinfo("Downloader busy", "Finish the current operation before starting another collection.")
             return
+
         collection_url = f"https://osucollector.com/collections/{collection_id}"
         self.collection_var.set(collection_url)
+        self.download_after_inspection = True
         self._show_page("get")
-        self.status_line.configure(text=f"Collection {collection_id} selected from the browser · loading details…")
-        self._inspect_collection()
+        self.status_line.configure(text=f"Collection {collection_id} selected · loading maps before download…")
+        self._append_log(f"One-click download requested for collection {collection_id}.")
+        self._inspect_collection(auto_download=True)
 
     def _on_collector_browser_error(self, error: str) -> None:
         messagebox.showerror(
@@ -1053,9 +1070,13 @@ class OsuCollectApp(tk.Tk):
             f"Details: {error}",
         )
 
-    def _inspect_collection(self) -> None:
+    def _inspect_collection(self, *, auto_download: bool = False) -> None:
         if self.is_inspecting or self.is_downloading:
+            if auto_download:
+                self.download_after_inspection = False
+                self._release_collector_request()
             return
+        self.download_after_inspection = bool(auto_download)
         value = self.collection_var.get().strip()
         if not value:
             messagebox.showinfo("Collection required", "Paste an osu!collector URL or numeric collection ID first.")
@@ -1094,6 +1115,7 @@ class OsuCollectApp(tk.Tk):
         run_overwrite = False if retry else bool(self.overwrite_var.get())
         self.is_downloading = True
         self.cancel_event = threading.Event()
+        self._release_collector_request()
         self._animate_activity()
         self.download_button.configure(state="disabled")
         self.cancel_button.configure(state="normal")
@@ -1217,6 +1239,8 @@ class OsuCollectApp(tk.Tk):
                     self._on_inspect_done(event["collection"])
                 elif kind == "inspect_error":
                     self.is_inspecting = False
+                    self.download_after_inspection = False
+                    self._release_collector_request()
                     if hasattr(self, "inspect_button") and self.inspect_button.winfo_exists():
                         self.inspect_button.configure(state="normal", text="Inspect collection  ↗")
                     self.api_pill.configure(text="●  CHECK INPUT", fg=COLORS["red"])
@@ -1226,8 +1250,8 @@ class OsuCollectApp(tk.Tk):
                     messagebox.showerror("Could not inspect collection", event["error"])
                 elif kind == "log":
                     self._append_log(str(event.get("message", "")))
-                elif kind == "collector_selected":
-                    self._on_collector_selected(int(event.get("collection_id", 0)))
+                elif kind == "collector_download":
+                    self._on_collector_download_requested(int(event.get("collection_id", 0)))
                 elif kind == "collector_browser_error":
                     self._on_collector_browser_error(str(event.get("error", "Unknown browser error")))
                 elif kind == "progress":
@@ -1257,6 +1281,10 @@ class OsuCollectApp(tk.Tk):
         if collection.unknown_checksums:
             self._append_log(f"Note: {len(collection.unknown_checksums)} mapsets have unavailable checksums in the source data.")
         self._persist_config()
+        if self.download_after_inspection:
+            self.download_after_inspection = False
+            self._append_log("Collection metadata is ready. Starting the download automatically.")
+            self.after(120, self._start_download)
 
     def _on_progress(self, event: dict) -> None:
         if event.get("type") != "progress":
