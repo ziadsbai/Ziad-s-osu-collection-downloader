@@ -103,7 +103,7 @@ def _difficulty_from_payload(payload: dict) -> BeatmapDifficulty | None:
     raw_length = payload.get("total_length") or payload.get("totalLength") or payload.get("length")
     try:
         length_seconds = max(0, int(float(raw_length))) if raw_length is not None else None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         length_seconds = None
 
     return BeatmapDifficulty(
