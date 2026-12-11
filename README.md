@@ -6,9 +6,11 @@ A Windows desktop app for downloading beatmapsets from an [osu!collector](https:
 
 ## Features
 
-- **Inspect a collection** using its osu!collector URL or numeric collection ID.
+- **Browse osu!collector inside the app** and import a collection with one click.
+- **Inspect a collection** using its URL or numeric collection ID.
 - **Preview beatmapsets** and view the collection's name, uploader, beatmapset count, difficulty count, and favourites.
 - **Download in parallel** with configurable concurrency.
+- **Readable `.osz` filenames** using artist, song title, and beatmapset ID. Older ID-only files are renamed when possible rather than downloaded again.
 - **Mirror fallback** when a download host is unavailable.
 - **Validate `.osz` files** before keeping them.
 - **Resume/update downloads** by skipping already-downloaded valid beatmapsets.
@@ -44,10 +46,10 @@ The workflow runs automatically on pushes to `main` and can also be started manu
 1. Download or clone this repository.
 2. Extract the project folder if downloaded as a ZIP.
 3. Double-click `run.bat`, or run `py -3 app.py` from Command Prompt in the project folder.
-4. Paste an osu!collector collection URL or numeric ID.
-5. Select **Inspect collection**, choose an output folder, and start the download.
+4. Click **Browse osu!collector**, open a collection, and choose **Use this collection**; or paste a collection URL/ID.
+5. Choose an output folder and start the download.
 
-The app uses Python's standard library at runtime; no third-party Python packages are required to run it from source.
+The app uses `pywebview` for its app-owned osu!collector browser window. On Windows, the browser uses Microsoft Edge WebView2 Runtime; it may need to be installed separately on some systems. See [Microsoft's WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
 
 ## Build the Windows executable yourself
 
@@ -67,7 +69,7 @@ The build uses PyInstaller's one-file and windowed options, so the target comput
 
 The selected output folder contains:
 
-- `<beatmapset-id>.osz` for each beatmapset that was successfully downloaded and validated.
+- `<artist> - <title> [<beatmapset-id>].osz` for each beatmapset that was successfully downloaded and validated.
 - `collection.db`, containing the collection name and available difficulty MD5 checksums.
 
 For **osu!stable**, use a collection manager to import the generated `collection.db` and the downloaded beatmaps. For **osu!lazer**, use its import-from-previous-install workflow and select the folder containing the `.osz` files and `collection.db`.
