@@ -146,6 +146,22 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(first.display_name, "Camellia — Exit This Earth's Atomosphere")
         self.assertEqual(collection.set_count, 2)
 
+    def test_difficulty_parser_accepts_camel_case_and_bad_lengths(self):
+        difficulty = core._difficulty_from_payload({
+            "id": 991,
+            "version": "Expert",
+            "starRating": 6.12,
+            "bpm": 190,
+            "totalLength": "Infinity",
+            "modeName": "osu",
+            "requiredMods": [{"acronym": "DT"}],
+        })
+        self.assertIsNotNone(difficulty)
+        self.assertEqual(difficulty.stars, 6.12)
+        self.assertIsNone(difficulty.length_seconds)
+        self.assertEqual(difficulty.mods, ("DT",))
+        self.assertEqual(difficulty.mode, "osu")
+
     def test_fetch_collection_parses_optional_difficulty_metadata(self):
         def fake_request(url, timeout=25):
             return BEATMAPS_PAGE if "beatmapsV2" in url else SAMPLE
