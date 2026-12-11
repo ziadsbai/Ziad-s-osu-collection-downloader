@@ -22,12 +22,12 @@ if not exist ".venv\Scripts\python.exe" (
   if errorlevel 1 goto :error
 )
 
-echo Installing the EXE packager...
-.venv\Scripts\python.exe -m pip install --upgrade pip pyinstaller
+echo Installing app and EXE dependencies...
+.venv\Scripts\python.exe -m pip install --upgrade pip pyinstaller pywebview
 if errorlevel 1 goto :error
 
 echo Building the Windows executable...
-.venv\Scripts\python.exe -m PyInstaller --clean --noconfirm --onefile --windowed --name ziads-osu-collection-downloader --icon assets\osu-collect.ico --distpath dist --workpath build\pyinstaller app.py
+.venv\Scripts\python.exe -m PyInstaller --clean --noconfirm --onefile --windowed --name ziads-osu-collection-downloader --icon assets\osu-collect.ico --collect-all webview --hidden-import collector_browser --distpath dist --workpath build\pyinstaller app.py
 if errorlevel 1 goto :error
 
 echo.
