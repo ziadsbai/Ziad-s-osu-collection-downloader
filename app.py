@@ -1049,9 +1049,7 @@ class OsuCollectApp(tk.Tk):
         messagebox.showerror(
             "Collector browser could not start",
             "The built-in browser needs Microsoft Edge WebView2 Runtime. "
-            "Install the Microsoft Edge WebView2 Runtime, then reopen the app.
-
-"
+            "Install the Microsoft Edge WebView2 Runtime, then reopen the app.\\n\\n"
             f"Details: {error}",
         )
 
