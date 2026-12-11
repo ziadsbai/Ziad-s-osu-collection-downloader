@@ -385,6 +385,24 @@ def _download_from_mirror(
             pass
 
 
+def beatmapset_filename(beatmapset: BeatmapSet) -> str:
+    """Return a Windows-safe, readable .osz filename that retains the set ID."""
+    parts = [part for part in (beatmapset.artist, beatmapset.title) if part]
+    label = " - ".join(parts) if parts else "Beatmapset"
+    label = re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", label)
+    label = re.sub(r"\s+", " ", label).strip(" .")
+    label = re.sub(r"[. ]+$", "", label)
+    if not label:
+        label = "Beatmapset"
+    label = label[:120].rstrip(" .-_") or "Beatmapset"
+    reserved = {"CON", "PRN", "AUX", "NUL"}
+    reserved.update(f"COM{i}" for i in range(1, 10))
+    reserved.update(f"LPT{i}" for i in range(1, 10))
+    if label.upper() in reserved:
+        label = f"_{label}"
+    return f"{label} [{beatmapset.set_id}].osz"
+
+
 def _download_set(
     beatmapset: BeatmapSet,
     folder: Path,
@@ -392,9 +410,20 @@ def _download_set(
     overwrite: bool,
     cancel_event: threading.Event,
 ) -> tuple[int, str, str]:
-    destination = folder / f"{beatmapset.set_id}.osz"
-    if not overwrite and destination.exists() and zipfile.is_zipfile(destination):
-        return beatmapset.set_id, "skipped", "Already downloaded"
+    destination = folder / beatmapset_filename(beatmapset)
+    legacy_destination = folder / f"{beatmapset.set_id}.osz"
+
+    if not overwrite:
+        if destination.exists() and zipfile.is_zipfile(destination):
+            return beatmapset.set_id, "skipped", f"Already downloaded as {destination.name}"
+        # Migrate valid archives from older releases rather than downloading twice.
+        if legacy_destination != destination and legacy_destination.exists() and zipfile.is_zipfile(legacy_destination):
+            try:
+                os.replace(legacy_destination, destination)
+                return beatmapset.set_id, "skipped", f"Renamed existing download to {destination.name}"
+            except OSError:
+                return beatmapset.set_id, "skipped", f"Already downloaded as {legacy_destination.name}"
+
     if cancel_event.is_set():
         return beatmapset.set_id, "cancelled", "Cancelled"
 
@@ -406,7 +435,7 @@ def _download_set(
             mirror_name, url, destination, cancel_event
         )
         if ok:
-            return beatmapset.set_id, "downloaded", f"Downloaded via {detail}"
+            return beatmapset.set_id, "downloaded", f"Saved as {destination.name} via {detail}"
         if detail == "Cancelled":
             return beatmapset.set_id, "cancelled", detail
         errors.append(detail)
