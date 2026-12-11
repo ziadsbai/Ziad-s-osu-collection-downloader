@@ -20,24 +20,26 @@ from core import (
 )
 
 APP_NAME = "Ziad's osu collection downloader"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 
 COLORS = {
-    "bg": "#0B1020",
-    "sidebar": "#0E1526",
-    "panel": "#121B2E",
-    "panel2": "#172239",
-    "panel3": "#1B2943",
-    "stroke": "#2A3956",
-    "text": "#EFF3FF",
-    "muted": "#97A6C3",
-    "muted2": "#6F7F9F",
-    "pink": "#F45B9B",
-    "pink_hover": "#FF79B1",
-    "green": "#52D8B2",
-    "yellow": "#F2C879",
-    "red": "#FF6B79",
-    "blue": "#7EA5FF",
+    "bg": "#080D19",
+    "sidebar": "#0B1323",
+    "panel": "#111B2E",
+    "panel2": "#17253B",
+    "panel3": "#20314B",
+    "stroke": "#2B3F5E",
+    "text": "#F4F6FF",
+    "muted": "#A5B4D0",
+    "muted2": "#7486A7",
+    "pink": "#FF5F9F",
+    "pink_hover": "#FF83B7",
+    "green": "#58E3B8",
+    "yellow": "#F4C97A",
+    "red": "#FF6E81",
+    "blue": "#87B0FF",
+    "purple": "#B69CFF",
+    "surface": "#0D1728",
 }
 
 FONT = "Segoe UI"
@@ -56,8 +58,8 @@ class OsuCollectApp(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title(f"{APP_NAME}  ·  {APP_VERSION}")
-        self.geometry("1220x820")
-        self.minsize(1040, 720)
+        self.geometry("1340x880")
+        self.minsize(1080, 740)
         self.configure(bg=COLORS["bg"])
         self.option_add("*Font", (FONT, 10))
 
@@ -74,6 +76,8 @@ class OsuCollectApp(tk.Tk):
         self.download_progress: dict = {}
         self.run_finished_summary: dict | None = None
         self.set_rows: dict[int, str] = {}
+        self.download_rows: dict[int, str] = {}
+        self.map_names: dict[int, str] = {}
         self.set_statuses: dict[int, str] = {}
 
         self.collection_var = tk.StringVar(value=self.config_data.get("last_collection", ""))
@@ -96,79 +100,244 @@ class OsuCollectApp(tk.Tk):
             style.theme_use("clam")
         except tk.TclError:
             pass
+
         style.configure("TFrame", background=COLORS["bg"])
         style.configure("Panel.TFrame", background=COLORS["panel"])
         style.configure("TLabel", background=COLORS["bg"], foreground=COLORS["text"], font=(FONT, 10))
         style.configure("Muted.TLabel", background=COLORS["bg"], foreground=COLORS["muted"], font=(FONT, 9))
         style.configure("Card.TLabel", background=COLORS["panel"], foreground=COLORS["text"], font=(FONT, 10))
         style.configure("CardMuted.TLabel", background=COLORS["panel"], foreground=COLORS["muted"], font=(FONT, 9))
-        style.configure("Heading.TLabel", background=COLORS["bg"], foreground=COLORS["text"], font=(FONT, 22, "bold"))
+        style.configure("Heading.TLabel", background=COLORS["bg"], foreground=COLORS["text"], font=(FONT, 24, "bold"))
         style.configure("Subheading.TLabel", background=COLORS["bg"], foreground=COLORS["muted"], font=(FONT, 10))
-        style.configure("Treeview", background=COLORS["panel2"], foreground=COLORS["text"], fieldbackground=COLORS["panel2"], rowheight=30, borderwidth=0, font=(FONT, 9))
-        style.configure("Treeview.Heading", background=COLORS["panel3"], foreground=COLORS["muted"], relief="flat", font=(FONT, 9, "bold"))
-        style.map("Treeview", background=[("selected", "#354465")], foreground=[("selected", "#FFFFFF")])
-        style.configure("Horizontal.TProgressbar", troughcolor=COLORS["panel3"], background=COLORS["pink"], bordercolor=COLORS["panel3"], lightcolor=COLORS["pink"], darkcolor=COLORS["pink"], thickness=10)
-        style.configure("TSpinbox", fieldbackground=COLORS["panel2"], foreground=COLORS["text"], background=COLORS["panel2"], arrowcolor=COLORS["muted"])
-        style.configure("TEntry", fieldbackground=COLORS["panel2"], foreground=COLORS["text"], insertcolor=COLORS["text"], bordercolor=COLORS["stroke"], lightcolor=COLORS["stroke"], darkcolor=COLORS["stroke"], padding=9)
-        style.configure("TCheckbutton", background=COLORS["panel"], foreground=COLORS["text"], focuscolor=COLORS["panel"], font=(FONT, 9))
-        style.map("TCheckbutton", background=[("active", COLORS["panel"])], foreground=[("active", COLORS["text"])])
+
+        style.configure(
+            "Treeview",
+            background=COLORS["surface"],
+            foreground=COLORS["text"],
+            fieldbackground=COLORS["surface"],
+            rowheight=36,
+            borderwidth=0,
+            font=(FONT, 9),
+            relief="flat",
+        )
+        style.configure(
+            "Treeview.Heading",
+            background=COLORS["panel3"],
+            foreground=COLORS["muted"],
+            relief="flat",
+            borderwidth=0,
+            padding=(10, 10),
+            font=(FONT, 8, "bold"),
+        )
+        style.map(
+            "Treeview",
+            background=[("selected", "#354C70")],
+            foreground=[("selected", "#FFFFFF")],
+        )
+        style.configure(
+            "Horizontal.TProgressbar",
+            troughcolor=COLORS["panel3"],
+            background=COLORS["pink"],
+            bordercolor=COLORS["panel3"],
+            lightcolor=COLORS["pink"],
+            darkcolor=COLORS["pink"],
+            thickness=12,
+        )
+        style.configure(
+            "TSpinbox",
+            fieldbackground=COLORS["surface"],
+            foreground=COLORS["text"],
+            background=COLORS["panel2"],
+            arrowcolor=COLORS["muted"],
+            padding=7,
+        )
+        style.configure(
+            "TEntry",
+            fieldbackground=COLORS["surface"],
+            foreground=COLORS["text"],
+            insertcolor=COLORS["text"],
+            bordercolor=COLORS["stroke"],
+            lightcolor=COLORS["stroke"],
+            darkcolor=COLORS["stroke"],
+            padding=10,
+        )
+        style.configure(
+            "TCheckbutton",
+            background=COLORS["panel"],
+            foreground=COLORS["text"],
+            focuscolor=COLORS["panel"],
+            padding=4,
+            font=(FONT, 9),
+        )
+        style.map(
+            "TCheckbutton",
+            background=[("active", COLORS["panel"])],
+            foreground=[("active", COLORS["text"])],
+        )
+        style.configure(
+            "Vertical.TScrollbar",
+            background=COLORS["panel3"],
+            troughcolor=COLORS["panel"],
+            bordercolor=COLORS["panel"],
+            arrowcolor=COLORS["muted"],
+        )
 
     def _build_shell(self) -> None:
         self.grid_rowconfigure(0, weight=1)
         self.grid_columnconfigure(1, weight=1)
 
-        self.sidebar = tk.Frame(self, bg=COLORS["sidebar"], width=220)
+        # Sidebar: compact brand block, clear navigation hierarchy and a quiet footer.
+        self.sidebar = tk.Frame(self, bg=COLORS["sidebar"], width=236)
         self.sidebar.grid(row=0, column=0, sticky="nsew")
         self.sidebar.grid_propagate(False)
+        tk.Frame(self.sidebar, bg=COLORS["pink"], width=3).place(x=0, y=0, relheight=1)
 
-        brand = tk.Frame(self.sidebar, bg=COLORS["sidebar"])
-        brand.pack(fill="x", padx=20, pady=(24, 30))
-        mark = tk.Canvas(brand, width=38, height=38, bg=COLORS["sidebar"], highlightthickness=0)
+        brand = tk.Frame(
+            self.sidebar,
+            bg=COLORS["panel"],
+            highlightbackground=COLORS["stroke"],
+            highlightthickness=1,
+        )
+        brand.pack(fill="x", padx=17, pady=(22, 28))
+        brand_inner = tk.Frame(brand, bg=COLORS["panel"])
+        brand_inner.pack(fill="x", padx=12, pady=13)
+
+        mark = tk.Canvas(brand_inner, width=44, height=44, bg=COLORS["panel"], highlightthickness=0)
         mark.pack(side="left")
-        mark.create_oval(2, 2, 36, 36, fill=COLORS["pink"], outline="")
-        mark.create_text(19, 19, text="o!", fill="white", font=(FONT, 14, "bold"))
-        brand_text = tk.Frame(brand, bg=COLORS["sidebar"])
-        brand_text.pack(side="left", padx=(10, 0))
-        tk.Label(brand_text, text="Ziad's osu", bg=COLORS["sidebar"], fg=COLORS["text"], font=(FONT, 14, "bold")).pack(anchor="w")
-        tk.Label(brand_text, text="COLLECTION DOWNLOADER", bg=COLORS["sidebar"], fg=COLORS["muted2"], font=(FONT, 7, "bold")).pack(anchor="w", pady=(1, 0))
+        mark.create_oval(2, 2, 42, 42, fill=COLORS["pink"], outline="")
+        mark.create_oval(7, 7, 37, 37, fill="#FF8AB9", outline="")
+        mark.create_text(22, 22, text="o!", fill="#FFFFFF", font=(FONT, 15, "bold"))
 
-        tk.Label(self.sidebar, text="WORKSPACE", bg=COLORS["sidebar"], fg=COLORS["muted2"], font=(FONT, 8, "bold")).pack(anchor="w", padx=22, pady=(0, 10))
+        brand_text = tk.Frame(brand_inner, bg=COLORS["panel"])
+        brand_text.pack(side="left", padx=(10, 0))
+        tk.Label(
+            brand_text,
+            text="ZIAD'S OSU",
+            bg=COLORS["panel"],
+            fg=COLORS["text"],
+            font=(FONT, 12, "bold"),
+        ).pack(anchor="w")
+        tk.Label(
+            brand_text,
+            text="COLLECTION STUDIO",
+            bg=COLORS["panel"],
+            fg=COLORS["muted2"],
+            font=(FONT, 7, "bold"),
+        ).pack(anchor="w", pady=(3, 0))
+
+        tk.Label(
+            self.sidebar,
+            text="WORKSPACE",
+            bg=COLORS["sidebar"],
+            fg=COLORS["muted2"],
+            font=(FONT, 8, "bold"),
+        ).pack(anchor="w", padx=21, pady=(0, 11))
+
         self.nav_buttons: dict[str, tk.Button] = {}
-        for key, icon, label in (("get", "↓", "Get maps"), ("downloads", "▤", "Downloads"), ("settings", "⚙", "Settings")):
+        self.nav_indicators: dict[str, tk.Frame] = {}
+        for key, icon, label in (
+            ("get", "＋", "Get maps"),
+            ("downloads", "⇩", "Download center"),
+            ("settings", "⚙", "Settings"),
+        ):
+            item = tk.Frame(self.sidebar, bg=COLORS["sidebar"])
+            item.pack(fill="x", padx=11, pady=3)
+            indicator = tk.Frame(item, bg=COLORS["sidebar"], width=3, height=34)
+            indicator.pack(side="left", padx=(0, 7))
+            indicator.pack_propagate(False)
             button = tk.Button(
-                self.sidebar, text=f"  {icon}     {label}", anchor="w", bd=0,
-                bg=COLORS["sidebar"], fg=COLORS["muted"], activebackground=COLORS["panel2"],
-                activeforeground=COLORS["text"], font=(FONT, 10, "bold"), padx=14, pady=12,
-                cursor="hand2", command=lambda page=key: self._show_page(page)
+                item,
+                text=f"{icon}    {label}",
+                anchor="w",
+                bd=0,
+                bg=COLORS["sidebar"],
+                fg=COLORS["muted"],
+                activebackground=COLORS["panel2"],
+                activeforeground=COLORS["text"],
+                font=(FONT, 10, "bold"),
+                padx=13,
+                pady=11,
+                cursor="hand2",
+                command=lambda page=key: self._show_page(page),
+                highlightthickness=0,
+                relief="flat",
             )
-            button.pack(fill="x", padx=12, pady=2)
+            button.pack(side="left", fill="x", expand=True)
             self.nav_buttons[key] = button
+            self.nav_indicators[key] = indicator
 
         self.sidebar_spacer = tk.Frame(self.sidebar, bg=COLORS["sidebar"])
         self.sidebar_spacer.pack(fill="both", expand=True)
-        side_bottom = tk.Frame(self.sidebar, bg=COLORS["sidebar"])
-        side_bottom.pack(fill="x", padx=18, pady=18)
-        tk.Frame(side_bottom, bg=COLORS["stroke"], height=1).pack(fill="x", pady=(0, 14))
-        tk.Label(side_bottom, text="A cleaner way to collect maps.", bg=COLORS["sidebar"], fg=COLORS["muted"], font=(FONT, 8)).pack(anchor="w")
-        tk.Label(side_bottom, text=f"Version {APP_VERSION}", bg=COLORS["sidebar"], fg=COLORS["muted2"], font=(FONT, 8)).pack(anchor="w", pady=(4, 0))
+
+        side_bottom = tk.Frame(
+            self.sidebar,
+            bg=COLORS["panel"],
+            highlightbackground=COLORS["stroke"],
+            highlightthickness=1,
+        )
+        side_bottom.pack(fill="x", padx=17, pady=18)
+        tk.Label(
+            side_bottom,
+            text="MADE FOR YOUR MAP LIBRARY",
+            bg=COLORS["panel"],
+            fg=COLORS["muted"],
+            font=(FONT, 7, "bold"),
+        ).pack(anchor="w", padx=12, pady=(11, 3))
+        tk.Label(
+            side_bottom,
+            text="One collection at a time.\nAll your maps in one place.",
+            bg=COLORS["panel"],
+            fg=COLORS["text"],
+            font=(FONT, 9),
+            justify="left",
+        ).pack(anchor="w", padx=12, pady=(0, 9))
+        tk.Label(
+            side_bottom,
+            text=f"VERSION {APP_VERSION}",
+            bg=COLORS["panel"],
+            fg=COLORS["muted2"],
+            font=(FONT, 7, "bold"),
+        ).pack(anchor="w", padx=12, pady=(0, 11))
 
         self.content = tk.Frame(self, bg=COLORS["bg"])
         self.content.grid(row=0, column=1, sticky="nsew")
         self.content.grid_rowconfigure(1, weight=1)
         self.content.grid_columnconfigure(0, weight=1)
 
-        self.topbar = tk.Frame(self.content, bg=COLORS["bg"], height=78)
-        self.topbar.grid(row=0, column=0, sticky="ew", padx=34, pady=(22, 0))
+        self.topbar = tk.Frame(self.content, bg=COLORS["bg"], height=82)
+        self.topbar.grid(row=0, column=0, sticky="ew", padx=36, pady=(22, 0))
         self.topbar.grid_columnconfigure(0, weight=1)
-        self.page_title = tk.Label(self.topbar, text="Get maps", bg=COLORS["bg"], fg=COLORS["text"], font=(FONT, 22, "bold"))
+        self.page_title = tk.Label(
+            self.topbar,
+            text="Get maps",
+            bg=COLORS["bg"],
+            fg=COLORS["text"],
+            font=(FONT, 24, "bold"),
+        )
         self.page_title.grid(row=0, column=0, sticky="w")
-        self.page_subtitle = tk.Label(self.topbar, text="Download a collection and prepare it for osu!.", bg=COLORS["bg"], fg=COLORS["muted"], font=(FONT, 9))
-        self.page_subtitle.grid(row=1, column=0, sticky="w", pady=(3, 0))
-        self.api_pill = tk.Label(self.topbar, text="●  READY", bg=COLORS["panel2"], fg=COLORS["green"], font=(FONT, 8, "bold"), padx=12, pady=7)
+        self.page_subtitle = tk.Label(
+            self.topbar,
+            text="Build your osu! map library from a collection.",
+            bg=COLORS["bg"],
+            fg=COLORS["muted"],
+            font=(FONT, 9),
+        )
+        self.page_subtitle.grid(row=1, column=0, sticky="w", pady=(4, 0))
+        self.api_pill = tk.Label(
+            self.topbar,
+            text="●  READY",
+            bg=COLORS["panel2"],
+            fg=COLORS["green"],
+            font=(FONT, 8, "bold"),
+            padx=14,
+            pady=8,
+            highlightbackground=COLORS["stroke"],
+            highlightthickness=1,
+        )
         self.api_pill.grid(row=0, column=1, rowspan=2, sticky="e")
 
         self.page_host = tk.Frame(self.content, bg=COLORS["bg"])
-        self.page_host.grid(row=1, column=0, sticky="nsew", padx=34, pady=(16, 28))
+        self.page_host.grid(row=1, column=0, sticky="nsew", padx=36, pady=(16, 26))
         self.page_host.grid_columnconfigure(0, weight=1)
         self.page_host.grid_rowconfigure(0, weight=1)
 
@@ -179,13 +348,17 @@ class OsuCollectApp(tk.Tk):
             button.configure(
                 bg=COLORS["panel2"] if active else COLORS["sidebar"],
                 fg=COLORS["pink"] if active else COLORS["muted"],
+                activebackground=COLORS["panel2"] if active else COLORS["sidebar"],
             )
+            self.nav_indicators[key].configure(bg=COLORS["pink"] if active else COLORS["sidebar"])
+
         for child in self.page_host.winfo_children():
             child.destroy()
+
         titles = {
-            "get": ("Get maps", "Download a collection and prepare it for osu!."),
-            "downloads": ("Downloads", "Watch active jobs, completed sets, and failed maps."),
-            "settings": ("Settings", "Tune the download experience and save your defaults."),
+            "get": ("Get maps", "Build your osu! library from an osu!collector collection."),
+            "downloads": ("Download center", "Track every beatmapset by its name, ID and download status."),
+            "settings": ("Settings", "Set your preferred download location and behaviour."),
         }
         self.page_title.configure(text=titles[page][0])
         self.page_subtitle.configure(text=titles[page][1])
@@ -211,17 +384,30 @@ class OsuCollectApp(tk.Tk):
 
     def _button(self, parent: tk.Widget, text: str, command, *, primary: bool = False, compact: bool = False) -> tk.Button:
         bg = COLORS["pink"] if primary else COLORS["panel3"]
-        active = COLORS["pink_hover"] if primary else "#263756"
+        active = COLORS["pink_hover"] if primary else "#2A4161"
         fg = "#FFFFFF" if primary else COLORS["text"]
-        return tk.Button(
-            parent, text=text, command=command, bg=bg, fg=fg,
-            activebackground=active, activeforeground="#FFFFFF", bd=0,
-            padx=14 if compact else 18, pady=8 if compact else 11,
-            font=(FONT, 9, "bold"), cursor="hand2",
+        button = tk.Button(
+            parent,
+            text=text,
+            command=command,
+            bg=bg,
+            fg=fg,
+            activebackground=active,
+            activeforeground="#FFFFFF",
+            bd=0,
+            padx=14 if compact else 19,
+            pady=8 if compact else 11,
+            font=(FONT, 9, "bold"),
+            cursor="hand2",
             disabledforeground="#F9D7E4" if primary else COLORS["muted2"],
-            highlightthickness=0, highlightbackground=bg,
-            relief="flat", overrelief="flat",
+            highlightthickness=0,
+            highlightbackground=bg,
+            relief="flat",
+            overrelief="flat",
         )
+        button.bind("<Enter>", lambda _event: button.configure(bg=active) if str(button["state"]) != "disabled" else None)
+        button.bind("<Leave>", lambda _event: button.configure(bg=bg) if str(button["state"]) != "disabled" else None)
+        return button
 
     # ----------------------------------------------------------- Get maps
     def _build_get_page(self) -> None:
@@ -230,17 +416,45 @@ class OsuCollectApp(tk.Tk):
         page.grid_columnconfigure(0, weight=1)
         page.grid_rowconfigure(2, weight=1)
 
-        input_card = self._card(page, padx=20, pady=18)
+        # Import card: clear title, one obvious input and a single primary action.
+        input_card = self._card(page, padx=21, pady=17)
         input_card.grid(row=0, column=0, sticky="ew", pady=(0, 14))
         input_card.grid_columnconfigure(0, weight=1)
+
         title_row = tk.Frame(input_card, bg=COLORS["panel"])
         title_row.grid(row=0, column=0, columnspan=2, sticky="ew")
-        self._label(title_row, "COLLECTION SOURCE", fg=COLORS["pink"], size=8, bold=True).pack(side="left")
-        self._label(title_row, "Paste a collection URL or its numeric ID", fg=COLORS["muted"], size=8).pack(side="right")
+        title_stack = tk.Frame(title_row, bg=COLORS["panel"])
+        title_stack.pack(side="left", fill="x", expand=True)
+        self._label(title_stack, "COLLECTION IMPORT", fg=COLORS["pink"], size=8, bold=True).pack(anchor="w")
+        tk.Label(
+            title_stack,
+            text="Bring your next collection into osu!",
+            bg=COLORS["panel"],
+            fg=COLORS["text"],
+            font=(FONT, 15, "bold"),
+        ).pack(anchor="w", pady=(5, 1))
+        self._label(title_row, "OSU!COLLECTOR", fg=COLORS["muted"], size=8, bold=True).pack(side="right", anchor="n")
+
+        tk.Label(
+            input_card,
+            text="Paste a collection link or enter its numeric ID. We'll load the map titles, artists and set IDs before downloading.",
+            bg=COLORS["panel"],
+            fg=COLORS["muted"],
+            font=(FONT, 9),
+            anchor="w",
+            justify="left",
+            wraplength=850,
+        ).grid(row=1, column=0, columnspan=2, sticky="ew", pady=(9, 1))
+
         self.collection_entry = self._entry(input_card, self.collection_var)
-        self.collection_entry.grid(row=1, column=0, sticky="ew", pady=(12, 0), ipady=2)
-        self.inspect_button = self._button(input_card, "Inspect collection  ↗", self._inspect_collection, compact=True)
-        self.inspect_button.grid(row=1, column=1, padx=(12, 0), pady=(12, 0))
+        self.collection_entry.grid(row=2, column=0, sticky="ew", pady=(12, 0), ipady=3)
+        self.inspect_button = self._button(
+            input_card,
+            "Inspect collection  ↗",
+            self._inspect_collection,
+            compact=False,
+        )
+        self.inspect_button.grid(row=2, column=1, padx=(12, 0), pady=(12, 0), ipady=1)
         self.collection_entry.bind("<Return>", lambda _event: self._inspect_collection())
 
         details_row = tk.Frame(page, bg=COLORS["bg"])
@@ -250,10 +464,27 @@ class OsuCollectApp(tk.Tk):
 
         details_card = self._card(details_row, padx=20, pady=16)
         details_card.grid(row=0, column=0, sticky="nsew", padx=(0, 7))
-        self._label(details_card, "COLLECTION DETAILS", fg=COLORS["muted"], size=8, bold=True).pack(anchor="w")
-        self.collection_name_label = tk.Label(details_card, text="No collection loaded", bg=COLORS["panel"], fg=COLORS["text"], font=(FONT, 16, "bold"), anchor="w")
+        self._label(details_card, "COLLECTION OVERVIEW", fg=COLORS["muted"], size=8, bold=True).pack(anchor="w")
+        self.collection_name_label = tk.Label(
+            details_card,
+            text="No collection loaded",
+            bg=COLORS["panel"],
+            fg=COLORS["text"],
+            font=(FONT, 17, "bold"),
+            anchor="w",
+            wraplength=560,
+        )
         self.collection_name_label.pack(fill="x", pady=(9, 4))
-        self.collection_meta_label = tk.Label(details_card, text="Enter a collection ID or link, then press Inspect.", bg=COLORS["panel"], fg=COLORS["muted"], font=(FONT, 9), anchor="w", justify="left", wraplength=500)
+        self.collection_meta_label = tk.Label(
+            details_card,
+            text="Paste a collection link above, then inspect it to see the map list.",
+            bg=COLORS["panel"],
+            fg=COLORS["muted"],
+            font=(FONT, 9),
+            anchor="w",
+            justify="left",
+            wraplength=560,
+        )
         self.collection_meta_label.pack(fill="x")
         stats = tk.Frame(details_card, bg=COLORS["panel"])
         stats.pack(fill="x", pady=(15, 0))
@@ -266,7 +497,7 @@ class OsuCollectApp(tk.Tk):
 
         settings_card = self._card(details_row, padx=18, pady=16)
         settings_card.grid(row=0, column=1, sticky="nsew", padx=(7, 0))
-        self._label(settings_card, "DOWNLOAD OPTIONS", fg=COLORS["muted"], size=8, bold=True).pack(anchor="w")
+        self._label(settings_card, "DOWNLOAD OPTIONS", fg=COLORS["pink"], size=8, bold=True).pack(anchor="w")
         self._label(settings_card, "Save location", fg=COLORS["muted"], size=8).pack(anchor="w", pady=(12, 5))
         folder_row = tk.Frame(settings_card, bg=COLORS["panel"])
         folder_row.pack(fill="x")
@@ -277,7 +508,14 @@ class OsuCollectApp(tk.Tk):
         options_row = tk.Frame(settings_card, bg=COLORS["panel"])
         options_row.pack(fill="x", pady=(13, 0))
         self._label(options_row, "Parallel downloads", fg=COLORS["muted"], size=8).pack(side="left")
-        self.threads_spin = ttk.Spinbox(options_row, from_=1, to=20, width=5, textvariable=self.threads_var, style="TSpinbox")
+        self.threads_spin = ttk.Spinbox(
+            options_row,
+            from_=1,
+            to=20,
+            width=5,
+            textvariable=self.threads_var,
+            style="TSpinbox",
+        )
         self.threads_spin.pack(side="right")
         checks = tk.Frame(settings_card, bg=COLORS["panel"])
         checks.pack(fill="x", pady=(8, 0))
@@ -288,40 +526,73 @@ class OsuCollectApp(tk.Tk):
         lower.grid(row=2, column=0, sticky="nsew")
         lower.grid_columnconfigure(0, weight=1)
         lower.grid_rowconfigure(0, weight=1)
-        preview_card = self._card(lower, padx=16, pady=12)
+        preview_card = self._card(lower, padx=16, pady=13)
         preview_card.grid(row=0, column=0, sticky="nsew")
         preview_card.grid_rowconfigure(1, weight=1)
         preview_card.grid_columnconfigure(0, weight=1)
+
         header = tk.Frame(preview_card, bg=COLORS["panel"])
         header.grid(row=0, column=0, sticky="ew", pady=(0, 10))
-        self._label(header, "BEATMAPSET PREVIEW", fg=COLORS["muted"], size=8, bold=True).pack(side="left")
+        header_left = tk.Frame(header, bg=COLORS["panel"])
+        header_left.pack(side="left", fill="x", expand=True)
+        self._label(header_left, "BEATMAP PREVIEW", fg=COLORS["muted"], size=8, bold=True).pack(anchor="w")
+        tk.Label(
+            header_left,
+            text="Every map, with its title and set ID",
+            bg=COLORS["panel"],
+            fg=COLORS["text"],
+            font=(FONT, 10, "bold"),
+        ).pack(anchor="w", pady=(4, 0))
         self.preview_note = self._label(header, "Waiting for collection details", fg=COLORS["muted2"], size=8)
-        self.preview_note.pack(side="right")
+        self.preview_note.pack(side="right", anchor="e")
+
         table_frame = tk.Frame(preview_card, bg=COLORS["panel"])
         table_frame.grid(row=1, column=0, sticky="nsew")
         table_frame.grid_rowconfigure(0, weight=1)
         table_frame.grid_columnconfigure(0, weight=1)
-        self.preview_table = ttk.Treeview(table_frame, columns=("set", "diffs", "status"), show="headings", height=5)
-        self.preview_table.heading("set", text="BEATMAPSET ID")
+        self.preview_table = ttk.Treeview(
+            table_frame,
+            columns=("map", "id", "diffs", "status"),
+            show="headings",
+            height=6,
+        )
+        self.preview_table.heading("map", text="MAP / ARTIST — TITLE")
+        self.preview_table.heading("id", text="SET ID")
         self.preview_table.heading("diffs", text="DIFFICULTIES")
         self.preview_table.heading("status", text="STATUS")
-        self.preview_table.column("set", width=150, anchor="w")
-        self.preview_table.column("diffs", width=130, anchor="center")
-        self.preview_table.column("status", width=180, anchor="w")
+        self.preview_table.column("map", width=430, minwidth=220, anchor="w")
+        self.preview_table.column("id", width=95, minwidth=85, anchor="center")
+        self.preview_table.column("diffs", width=115, minwidth=90, anchor="center")
+        self.preview_table.column("status", width=140, minwidth=110, anchor="center")
+        self.preview_table.tag_configure("ready", foreground=COLORS["muted"])
+        self.preview_table.tag_configure("downloaded", foreground=COLORS["green"])
+        self.preview_table.tag_configure("failed", foreground=COLORS["red"])
         scrollbar = ttk.Scrollbar(table_frame, orient="vertical", command=self.preview_table.yview)
         self.preview_table.configure(yscrollcommand=scrollbar.set)
         self.preview_table.grid(row=0, column=0, sticky="nsew")
         scrollbar.grid(row=0, column=1, sticky="ns")
 
         action_row = tk.Frame(page, bg=COLORS["bg"])
-        action_row.grid(row=3, column=0, sticky="ew", pady=(14, 0))
+        action_row.grid(row=3, column=0, sticky="ew", pady=(13, 0))
         action_row.grid_columnconfigure(0, weight=1)
-        self.status_line = tk.Label(action_row, text="Ready when you are. Inspect a collection to begin.", bg=COLORS["bg"], fg=COLORS["muted"], font=(FONT, 9), anchor="w")
+        self.status_line = tk.Label(
+            action_row,
+            text="Ready when you are. Inspect a collection to begin.",
+            bg=COLORS["bg"],
+            fg=COLORS["muted"],
+            font=(FONT, 9),
+            anchor="w",
+        )
         self.status_line.grid(row=0, column=0, sticky="w")
         self.cancel_button = self._button(action_row, "Cancel run", self._cancel_download, compact=True)
         self.cancel_button.grid(row=0, column=1, padx=(0, 8))
         self.cancel_button.configure(state="disabled")
-        self.download_button = self._button(action_row, "↓  Download collection", self._start_download, primary=True)
+        self.download_button = self._button(
+            action_row,
+            "↓  Download collection",
+            self._start_download,
+            primary=True,
+        )
         self.download_button.grid(row=0, column=2)
         self.download_button.configure(state="normal" if self.collection and not self.is_downloading else "disabled")
         if self.collection:
@@ -333,33 +604,63 @@ class OsuCollectApp(tk.Tk):
             return
         if not hasattr(self, "preview_table") or not self.preview_table.winfo_exists():
             return
+
         self.collection_name_label.configure(text=collection.name)
         description = collection.description[:180] + ("…" if len(collection.description) > 180 else "")
         self.collection_meta_label.configure(
-            text=f"by {collection.uploader}   ·   ID {collection.collection_id}   ·   {description or 'Ready to download.'}"
+            text=f"by {collection.uploader}   ·   Collection ID {collection.collection_id}   ·   {description or 'Ready to download.'}"
         )
-        self._set_stat(self.stat_sets, str(collection.set_count))
-        self._set_stat(self.stat_diffs, str(len(collection.checksums)))
+        self._set_stat(self.stat_sets, f"{collection.set_count:,}")
+        self._set_stat(self.stat_diffs, f"{len(collection.checksums):,}")
         self._set_stat(self.stat_favs, f"{collection.favourites:,}")
-        self.preview_note.configure(text=f"{collection.set_count} sets · {len(collection.checksums)} checksums")
+        self.preview_note.configure(text=f"{collection.set_count:,} sets  ·  {len(collection.checksums):,} difficulty checksums")
+
         for row in self.preview_table.get_children():
             self.preview_table.delete(row)
         self.set_rows.clear()
+        self.map_names = {}
         for item in collection.beatmapsets:
             status = self.set_statuses.get(item.set_id, "Ready")
-            row_id = self.preview_table.insert("", "end", values=(item.set_id, len(item.beatmap_ids), status))
+            self.map_names[item.set_id] = item.display_name
+            tag = "downloaded" if status == "Downloaded" else ("failed" if status == "Failed" else "ready")
+            row_id = self.preview_table.insert(
+                "",
+                "end",
+                values=(item.display_name, item.set_id, len(item.beatmap_ids), status),
+                tags=(tag,),
+            )
             self.set_rows[item.set_id] = row_id
+
         if hasattr(self, "download_button") and self.download_button.winfo_exists():
             self.download_button.configure(state="normal" if not self.is_downloading else "disabled")
         if hasattr(self, "status_line") and self.status_line.winfo_exists():
-            missing = f" · {len(collection.unknown_checksums)} mapsets with unavailable checksums" if collection.unknown_checksums else ""
-            self.status_line.configure(text=f"Collection loaded. {collection.set_count} beatmapsets ready to process{missing}.")
+            missing = f"  ·  {len(collection.unknown_checksums)} maps with unavailable checksums" if collection.unknown_checksums else ""
+            self.status_line.configure(text=f"Collection loaded · {collection.set_count:,} beatmapsets ready{missing}.")
 
     def _stat_tile(self, parent: tk.Widget, heading: str, value: str) -> tk.Frame:
-        tile = tk.Frame(parent, bg=COLORS["panel2"], padx=11, pady=8)
-        tk.Label(tile, text=heading, bg=COLORS["panel2"], fg=COLORS["muted2"], font=(FONT, 7, "bold")).pack(anchor="w")
-        value_label = tk.Label(tile, text=value, bg=COLORS["panel2"], fg=COLORS["text"], font=(FONT, 14, "bold"))
-        value_label.pack(anchor="w", pady=(3, 0))
+        tile = tk.Frame(
+            parent,
+            bg=COLORS["panel2"],
+            padx=13,
+            pady=10,
+            highlightbackground=COLORS["stroke"],
+            highlightthickness=1,
+        )
+        tk.Label(
+            tile,
+            text=heading,
+            bg=COLORS["panel2"],
+            fg=COLORS["muted2"],
+            font=(FONT, 7, "bold"),
+        ).pack(anchor="w")
+        value_label = tk.Label(
+            tile,
+            text=value,
+            bg=COLORS["panel2"],
+            fg=COLORS["text"],
+            font=(FONT, 16, "bold"),
+        )
+        value_label.pack(anchor="w", pady=(4, 0))
         tile.value_label = value_label  # type: ignore[attr-defined]
         return tile
 
@@ -376,36 +677,128 @@ class OsuCollectApp(tk.Tk):
         self.dl_total.pack(side="left", fill="x", expand=True, padx=(0, 8))
         self.dl_done = self._stat_tile(summary, "DOWNLOADED", "0")
         self.dl_done.pack(side="left", fill="x", expand=True, padx=8)
-        self.dl_skipped = self._stat_tile(summary, "SKIPPED", "0")
+        self.dl_skipped = self._stat_tile(summary, "ALREADY THERE", "0")
         self.dl_skipped.pack(side="left", fill="x", expand=True, padx=8)
         self.dl_failed = self._stat_tile(summary, "FAILED", "0")
         self.dl_failed.pack(side="left", fill="x", expand=True, padx=(8, 0))
 
-        progress_card = self._card(page, padx=18, pady=16)
+        progress_card = self._card(page, padx=18, pady=15)
         progress_card.grid(row=1, column=0, sticky="ew", pady=(0, 14))
         top = tk.Frame(progress_card, bg=COLORS["panel"])
         top.pack(fill="x")
-        self._label(top, "CURRENT RUN", fg=COLORS["muted"], size=8, bold=True).pack(side="left")
-        self.progress_text = self._label(top, "No active download", fg=COLORS["muted"], size=8)
-        self.progress_text.pack(side="right", padx=(12, 0))
+        progress_left = tk.Frame(top, bg=COLORS["panel"])
+        progress_left.pack(side="left", fill="x", expand=True)
+        self._label(progress_left, "DOWNLOAD PROGRESS", fg=COLORS["pink"], size=8, bold=True).pack(anchor="w")
+        self.progress_text = self._label(progress_left, "Waiting for a download", fg=COLORS["muted"], size=9)
+        self.progress_text.pack(anchor="w", pady=(4, 0))
+
         self.cancel_button = self._button(top, "Cancel run", self._cancel_download, compact=True)
         self.cancel_button.pack(side="right")
         self.cancel_button.configure(state="normal" if self.is_downloading else "disabled")
         self.retry_button = self._button(top, "Retry missing / failed", self._retry_failed, compact=True)
         self.retry_button.pack(side="right", padx=(0, 8))
         self.retry_button.configure(state="normal" if self.collection and not self.is_downloading else "disabled")
-        self.progress_bar = ttk.Progressbar(progress_card, mode="determinate", maximum=100, value=0, style="Horizontal.TProgressbar")
+        self.progress_bar = ttk.Progressbar(
+            progress_card,
+            mode="determinate",
+            maximum=100,
+            value=0,
+            style="Horizontal.TProgressbar",
+        )
         self.progress_bar.pack(fill="x", pady=(13, 0))
 
-        log_card = self._card(page, padx=16, pady=12)
-        log_card.grid(row=2, column=0, sticky="nsew")
+        # Two-pane work area: the queue is actionable at a glance, logs stay nearby.
+        work_area = tk.Frame(page, bg=COLORS["bg"])
+        work_area.grid(row=2, column=0, sticky="nsew")
+        work_area.grid_columnconfigure(0, weight=7)
+        work_area.grid_columnconfigure(1, weight=5)
+        work_area.grid_rowconfigure(0, weight=1)
+
+        queue_card = self._card(work_area, padx=14, pady=12)
+        queue_card.grid(row=0, column=0, sticky="nsew", padx=(0, 7))
+        queue_card.grid_columnconfigure(0, weight=1)
+        queue_card.grid_rowconfigure(1, weight=1)
+        queue_head = tk.Frame(queue_card, bg=COLORS["panel"])
+        queue_head.grid(row=0, column=0, sticky="ew", pady=(0, 10))
+        queue_copy = tk.Frame(queue_head, bg=COLORS["panel"])
+        queue_copy.pack(side="left", fill="x", expand=True)
+        self._label(queue_copy, "BEATMAP QUEUE", fg=COLORS["muted"], size=8, bold=True).pack(anchor="w")
+        tk.Label(
+            queue_copy,
+            text="Map title and set ID",
+            bg=COLORS["panel"],
+            fg=COLORS["text"],
+            font=(FONT, 10, "bold"),
+        ).pack(anchor="w", pady=(4, 0))
+
+        queue_frame = tk.Frame(queue_card, bg=COLORS["panel"])
+        queue_frame.grid(row=1, column=0, sticky="nsew")
+        queue_frame.grid_rowconfigure(0, weight=1)
+        queue_frame.grid_columnconfigure(0, weight=1)
+        self.download_table = ttk.Treeview(
+            queue_frame,
+            columns=("map", "id", "status"),
+            show="headings",
+            height=9,
+        )
+        self.download_table.heading("map", text="MAP / ARTIST — TITLE")
+        self.download_table.heading("id", text="SET ID")
+        self.download_table.heading("status", text="STATUS")
+        self.download_table.column("map", width=330, minwidth=170, anchor="w")
+        self.download_table.column("id", width=86, minwidth=76, anchor="center")
+        self.download_table.column("status", width=112, minwidth=96, anchor="center")
+        self.download_table.tag_configure("queued", foreground=COLORS["muted"])
+        self.download_table.tag_configure("downloaded", foreground=COLORS["green"])
+        self.download_table.tag_configure("skipped", foreground=COLORS["blue"])
+        self.download_table.tag_configure("failed", foreground=COLORS["red"])
+        self.download_table.tag_configure("cancelled", foreground=COLORS["yellow"])
+        queue_scroll = ttk.Scrollbar(queue_frame, orient="vertical", command=self.download_table.yview)
+        self.download_table.configure(yscrollcommand=queue_scroll.set)
+        self.download_table.grid(row=0, column=0, sticky="nsew")
+        queue_scroll.grid(row=0, column=1, sticky="ns")
+
+        self.download_rows.clear()
+        if self.collection:
+            for item in self.collection.beatmapsets:
+                status = self.set_statuses.get(item.set_id, "Queued" if self.is_downloading else "Ready")
+                tag = {
+                    "Downloaded": "downloaded",
+                    "Already exists": "skipped",
+                    "Failed": "failed",
+                    "Cancelled": "cancelled",
+                }.get(status, "queued")
+                iid = self.download_table.insert(
+                    "",
+                    "end",
+                    values=(item.display_name, item.set_id, status),
+                    tags=(tag,),
+                )
+                self.download_rows[item.set_id] = iid
+        else:
+            self.download_table.insert("", "end", values=("Inspect a collection to see its maps", "—", "—"))
+
+        log_card = self._card(work_area, padx=14, pady=12)
+        log_card.grid(row=0, column=1, sticky="nsew", padx=(7, 0))
         log_card.grid_columnconfigure(0, weight=1)
         log_card.grid_rowconfigure(1, weight=1)
         log_head = tk.Frame(log_card, bg=COLORS["panel"])
         log_head.grid(row=0, column=0, sticky="ew", pady=(0, 10))
         self._label(log_head, "ACTIVITY LOG", fg=COLORS["muted"], size=8, bold=True).pack(side="left")
         self._button(log_head, "Clear", self._clear_log, compact=True).pack(side="right")
-        self.log_text = tk.Text(log_card, bg="#0B1220", fg="#C7D2E9", insertbackground=COLORS["text"], relief="flat", bd=0, font=(MONO, 9), wrap="word", padx=12, pady=12)
+        self.log_text = tk.Text(
+            log_card,
+            bg=COLORS["surface"],
+            fg="#D0DAED",
+            insertbackground=COLORS["text"],
+            relief="flat",
+            bd=0,
+            font=(MONO, 8),
+            wrap="word",
+            padx=11,
+            pady=11,
+            highlightthickness=1,
+            highlightbackground=COLORS["stroke"],
+        )
         self.log_text.grid(row=1, column=0, sticky="nsew")
         self.log_text.configure(state="disabled")
         if self.log_lines:
@@ -414,19 +807,24 @@ class OsuCollectApp(tk.Tk):
             self.log_text.see("end")
             self.log_text.configure(state="disabled")
         else:
-            self._append_log("Downloads will appear here when you start a run.")
+            self._append_log("Your download activity will appear here.")
+
         if self.download_progress:
             state = self.download_progress
             total = max(1, int(state.get("total", 1)))
             completed = int(state.get("completed", 0))
-            self.progress_bar.configure(value=completed / total * 100)
-            self.progress_text.configure(text=f"{completed} / {total} beatmapsets  ·  {completed / total * 100:.0f}%")
-            self._set_stat(self.dl_total, str(state.get("total", 0)))
-            self._set_stat(self.dl_done, str(state.get("downloaded", 0)))
-            self._set_stat(self.dl_skipped, str(state.get("skipped", 0)))
-            self._set_stat(self.dl_failed, str(state.get("failed", 0)))
+            pct = completed / total * 100
+            self.progress_bar.configure(value=pct)
+            self.progress_text.configure(text=f"{completed:,} / {total:,} beatmapsets  ·  {pct:.0f}%")
+            self._set_stat(self.dl_total, f"{state.get('total', 0):,}")
+            self._set_stat(self.dl_done, f"{state.get('downloaded', 0):,}")
+            self._set_stat(self.dl_skipped, f"{state.get('skipped', 0):,}")
+            self._set_stat(self.dl_failed, f"{state.get('failed', 0):,}")
         if self.run_finished_summary:
-            self.progress_text.configure(text=f"Run complete · {self.run_finished_summary.get('downloaded', 0)} downloaded")
+            summary = self.run_finished_summary
+            self.progress_text.configure(
+                text=f"Run complete  ·  {summary.get('downloaded', 0):,} downloaded"
+            )
 
     # -------------------------------------------------------------- Settings
     def _build_settings_page(self) -> None:
@@ -683,33 +1081,62 @@ class OsuCollectApp(tk.Tk):
             return
         completed = int(event.get("completed", 0))
         total = max(1, int(event.get("total", 1)))
+        downloaded = int(event.get("downloaded", 0))
+        skipped = int(event.get("skipped", 0))
+        failed = int(event.get("failed", 0))
         self.download_progress = {
-            "completed": completed, "total": total,
-            "downloaded": int(event.get("downloaded", 0)),
-            "skipped": int(event.get("skipped", 0)),
-            "failed": int(event.get("failed", 0)),
+            "completed": completed,
+            "total": total,
+            "downloaded": downloaded,
+            "skipped": skipped,
+            "failed": failed,
             "cancelled": int(event.get("cancelled", 0)),
         }
         pct = completed / total * 100
         if hasattr(self, "progress_bar") and self.progress_bar.winfo_exists():
             self.progress_bar.configure(value=pct)
-            self.progress_text.configure(text=f"{completed} / {total} beatmapsets  ·  {pct:.0f}%")
-            self._set_stat(self.dl_done, str(event.get("downloaded", 0)))
-            self._set_stat(self.dl_skipped, str(event.get("skipped", 0)))
-            self._set_stat(self.dl_failed, str(event.get("failed", 0)))
+            self.progress_text.configure(text=f"{completed:,} / {total:,} beatmapsets  ·  {pct:.0f}%")
+            self._set_stat(self.dl_total, f"{total:,}")
+            self._set_stat(self.dl_done, f"{downloaded:,}")
+            self._set_stat(self.dl_skipped, f"{skipped:,}")
+            self._set_stat(self.dl_failed, f"{failed:,}")
+
         set_id = int(event.get("set_id", 0))
         status = str(event.get("status", ""))
         detail = str(event.get("detail", ""))
+        map_name = str(event.get("map_name") or self.map_names.get(set_id) or f"Beatmapset {set_id}")
+        status_label = {
+            "downloaded": "Downloaded",
+            "skipped": "Already exists",
+            "failed": "Failed",
+            "cancelled": "Cancelled",
+        }.get(status, status.title())
+        tag = {
+            "downloaded": "downloaded",
+            "skipped": "skipped",
+            "failed": "failed",
+            "cancelled": "cancelled",
+        }.get(status, "queued")
+
         if set_id and status:
-            self.set_statuses[set_id] = {"downloaded": "Downloaded", "skipped": "Already exists", "failed": "Failed", "cancelled": "Cancelled"}.get(status, status.title())
+            self.set_statuses[set_id] = status_label
         if set_id in self.set_rows and hasattr(self, "preview_table") and self.preview_table.winfo_exists():
-            label = {"downloaded": "Downloaded", "skipped": "Already exists", "failed": "Failed", "cancelled": "Cancelled"}.get(status, status.title())
             try:
-                self.preview_table.set(self.set_rows[set_id], "status", label)
+                self.preview_table.set(self.set_rows[set_id], "status", status_label)
+                self.preview_table.item(self.set_rows[set_id], tags=(tag,))
+            except tk.TclError:
+                pass
+        if set_id in self.download_rows and hasattr(self, "download_table") and self.download_table.winfo_exists():
+            try:
+                self.download_table.item(
+                    self.download_rows[set_id],
+                    values=(map_name, set_id, status_label),
+                    tags=(tag,),
+                )
             except tk.TclError:
                 pass
         if status:
-            self._append_log(f"[{status.upper():9}] {set_id}  ·  {detail}")
+            self._append_log(f"[{status.upper():9}] {map_name}  ·  ID {set_id}  ·  {detail}")
 
     def _on_run_done(self, summary: dict) -> None:
         self.is_downloading = False
