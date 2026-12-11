@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import json
+import math
 import os
 import queue
+import secrets
 import subprocess
 import sys
 import threading
 import tkinter as tk
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from tkinter import filedialog, messagebox, ttk
 from pathlib import Path
 import webbrowser
@@ -18,9 +22,10 @@ from core import (
     load_config,
     save_config,
 )
+from collector_browser import collection_id_from_url
 
 APP_NAME = "Ziad's osu collection downloader"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 
 COLORS = {
     "bg": "#080D19",
@@ -79,6 +84,11 @@ class OsuCollectApp(tk.Tk):
         self.download_rows: dict[int, str] = {}
         self.map_names: dict[int, str] = {}
         self.set_statuses: dict[int, str] = {}
+        self.collector_callback_server: ThreadingHTTPServer | None = None
+        self.collector_callback_token = ""
+        self.collector_browser_process: subprocess.Popen | None = None
+        self._animation_phase = 0.0
+        self._activity_phase = 0
 
         self.collection_var = tk.StringVar(value=self.config_data.get("last_collection", ""))
         self.output_var = tk.StringVar(value=self.config_data.get("output_dir", ""))
@@ -90,6 +100,7 @@ class OsuCollectApp(tk.Tk):
         self._setup_styles()
         self._build_shell()
         self._show_page("get")
+        self._animate_brand()
         self._poll_events()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
@@ -204,8 +215,10 @@ class OsuCollectApp(tk.Tk):
 
         mark = tk.Canvas(brand_inner, width=44, height=44, bg=COLORS["panel"], highlightthickness=0)
         mark.pack(side="left")
-        mark.create_oval(2, 2, 42, 42, fill=COLORS["pink"], outline="")
-        mark.create_oval(7, 7, 37, 37, fill="#FF8AB9", outline="")
+        self.brand_mark = mark
+        self.brand_ring = mark.create_oval(2, 2, 42, 42, outline=COLORS["pink"], width=2)
+        mark.create_oval(6, 6, 38, 38, fill=COLORS["pink"], outline="")
+        mark.create_oval(9, 9, 35, 35, fill="#FF8AB9", outline="")
         mark.create_text(22, 22, text="o!", fill="#FFFFFF", font=(FONT, 15, "bold"))
 
         brand_text = tk.Frame(brand_inner, bg=COLORS["panel"])
@@ -368,6 +381,58 @@ class OsuCollectApp(tk.Tk):
             self._build_downloads_page()
         else:
             self._build_settings_page()
+        self._animate_page_entry()
+
+    def _animate_page_entry(self) -> None:
+        """A short, restrained slide-in for each workspace page."""
+        children = self.page_host.winfo_children()
+        if not children:
+            return
+        page = children[0]
+
+        def step(frame: int = 0) -> None:
+            try:
+                if not page.winfo_exists():
+                    return
+                offset = max(0, 15 - frame * 3)
+                page.grid_configure(padx=(offset, 0))
+                if frame < 5:
+                    self.after(18, lambda: step(frame + 1))
+            except tk.TclError:
+                return
+
+        step()
+
+    @staticmethod
+    def _mix_color(start: str, end: str, amount: float) -> str:
+        amount = max(0.0, min(1.0, amount))
+        a = tuple(int(start[i:i + 2], 16) for i in (1, 3, 5))
+        b = tuple(int(end[i:i + 2], 16) for i in (1, 3, 5))
+        channels = tuple(round(x + (y - x) * amount) for x, y in zip(a, b))
+        return "#" + "".join(f"{channel:02X}" for channel in channels)
+
+    def _animate_brand(self) -> None:
+        try:
+            if not self.winfo_exists():
+                return
+            self._animation_phase = (self._animation_phase + 0.13) % (math.pi * 2)
+            pulse = (math.sin(self._animation_phase) + 1) / 2
+            tint = self._mix_color(COLORS["pink"], COLORS["purple"], pulse * 0.35)
+            self.brand_mark.itemconfigure(self.brand_ring, outline=tint, width=1 + round(pulse * 2))
+            self.after(90, self._animate_brand)
+        except tk.TclError:
+            return
+
+    def _animate_activity(self) -> None:
+        """Pulse the activity indicator gently while a download is running."""
+        if not self.is_downloading:
+            return
+        try:
+            self._activity_phase = 1 - self._activity_phase
+            self.api_pill.configure(fg=COLORS["pink_hover"] if self._activity_phase else COLORS["pink"])
+            self.after(520, self._animate_activity)
+        except tk.TclError:
+            return
 
     def _card(self, parent: tk.Widget, padx: int = 18, pady: int = 16) -> tk.Frame:
         frame = tk.Frame(parent, bg=COLORS["panel"], highlightbackground=COLORS["stroke"], highlightthickness=1)
@@ -433,11 +498,16 @@ class OsuCollectApp(tk.Tk):
             fg=COLORS["text"],
             font=(FONT, 15, "bold"),
         ).pack(anchor="w", pady=(5, 1))
-        self._label(title_row, "OSU!COLLECTOR", fg=COLORS["muted"], size=8, bold=True).pack(side="right", anchor="n")
+        self._button(
+            title_row,
+            "Browse osu!collector  ↗",
+            self._open_collector_browser,
+            compact=True,
+        ).pack(side="right", anchor="n")
 
         tk.Label(
             input_card,
-            text="Paste a collection link or enter its numeric ID. We'll load the map titles, artists and set IDs before downloading.",
+            text="Paste a collection link or browse osu!collector above. Open a collection and click ‘Use this collection’ to import it here.",
             bg=COLORS["panel"],
             fg=COLORS["muted"],
             font=(FONT, 9),
@@ -876,6 +946,115 @@ class OsuCollectApp(tk.Tk):
             self.output_var.set(selected)
             self._persist_config()
 
+    def _start_collector_callback_server(self) -> tuple[int, str]:
+        if self.collector_callback_server is not None:
+            return self.collector_callback_server.server_address[1], self.collector_callback_token
+
+        token = secrets.token_urlsafe(32)
+        app = self
+
+        class CollectorCallbackHandler(BaseHTTPRequestHandler):
+            def log_message(self, _format: str, *_args) -> None:
+                return
+
+            def _reply(self, status: int, payload: dict) -> None:
+                body = json.dumps(payload).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_POST(self) -> None:
+                if self.path != "/collector" or not secrets.compare_digest(
+                    self.headers.get("X-Collector-Token", ""), token
+                ):
+                    self._reply(403, {"ok": False})
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if length < 1 or length > 8192:
+                        raise ValueError("Invalid request size.")
+                    payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                    kind = payload.get("type")
+                    if kind == "select":
+                        url = str(payload.get("url", ""))
+                        collection_id = collection_id_from_url(url)
+                        if collection_id is None:
+                            self._reply(400, {"ok": False, "message": "Not an osu!collector collection URL."})
+                            return
+                        app.events.put({"type": "collector_selected", "collection_id": collection_id})
+                        self._reply(200, {"ok": True, "collection_id": collection_id})
+                        return
+                    if kind == "error":
+                        app.events.put({
+                            "type": "collector_browser_error",
+                            "error": str(payload.get("message", "Browser failed"))[:1200],
+                        })
+                        self._reply(200, {"ok": True})
+                        return
+                    self._reply(400, {"ok": False})
+                except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+                    self._reply(400, {"ok": False, "message": "Invalid callback payload."})
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), CollectorCallbackHandler)
+        server.daemon_threads = True
+        self.collector_callback_token = token
+        self.collector_callback_server = server
+        threading.Thread(
+            target=server.serve_forever,
+            name="collector-browser-callback",
+            daemon=True,
+        ).start()
+        return server.server_address[1], token
+
+    def _open_collector_browser(self) -> None:
+        if self.is_downloading:
+            messagebox.showinfo("Download running", "Wait for the current download to finish before importing another collection.")
+            return
+        if self.collector_browser_process is not None and self.collector_browser_process.poll() is None:
+            messagebox.showinfo("Collector browser", "The osu!collector browser is already open.")
+            return
+
+        port, token = self._start_collector_callback_server()
+        if getattr(sys, "frozen", False):
+            command = [sys.executable, "--collector-browser", str(port), token]
+        else:
+            command = [sys.executable, str(Path(__file__).resolve()), "--collector-browser", str(port), token]
+        try:
+            self.collector_browser_process = subprocess.Popen(
+                command,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                close_fds=True,
+            )
+            self.status_line.configure(text="osu!collector opened in the app browser. Choose a collection and click ‘Use this collection’.")
+        except OSError as exc:
+            messagebox.showerror("Could not open browser", str(exc))
+
+    def _on_collector_selected(self, collection_id: int) -> None:
+        if collection_id <= 0:
+            return
+        if self.is_downloading or self.is_inspecting:
+            messagebox.showinfo("Downloader busy", "Finish the current operation before importing another collection.")
+            return
+        collection_url = f"https://osucollector.com/collections/{collection_id}"
+        self.collection_var.set(collection_url)
+        self._show_page("get")
+        self.status_line.configure(text=f"Collection {collection_id} selected from the browser · loading details…")
+        self._inspect_collection()
+
+    def _on_collector_browser_error(self, error: str) -> None:
+        messagebox.showerror(
+            "Collector browser could not start",
+            "The built-in browser needs Microsoft Edge WebView2 Runtime. "
+            "Install the Microsoft Edge WebView2 Runtime, then reopen the app.
+
+"
+            f"Details: {error}",
+        )
+
     def _inspect_collection(self) -> None:
         if self.is_inspecting or self.is_downloading:
             return
@@ -917,6 +1096,7 @@ class OsuCollectApp(tk.Tk):
         run_overwrite = False if retry else bool(self.overwrite_var.get())
         self.is_downloading = True
         self.cancel_event = threading.Event()
+        self._animate_activity()
         self.download_button.configure(state="disabled")
         self.cancel_button.configure(state="normal")
         self.inspect_button.configure(state="disabled")
@@ -1048,6 +1228,10 @@ class OsuCollectApp(tk.Tk):
                     messagebox.showerror("Could not inspect collection", event["error"])
                 elif kind == "log":
                     self._append_log(str(event.get("message", "")))
+                elif kind == "collector_selected":
+                    self._on_collector_selected(int(event.get("collection_id", 0)))
+                elif kind == "collector_browser_error":
+                    self._on_collector_browser_error(str(event.get("error", "Unknown browser error")))
                 elif kind == "progress":
                     self._on_progress(event)
                 elif kind == "done":
@@ -1189,10 +1373,25 @@ class OsuCollectApp(tk.Tk):
             if self.cancel_event:
                 self.cancel_event.set()
         self._persist_config()
+        if self.collector_callback_server is not None:
+            try:
+                self.collector_callback_server.shutdown()
+                self.collector_callback_server.server_close()
+            except OSError:
+                pass
+        if self.collector_browser_process is not None and self.collector_browser_process.poll() is None:
+            try:
+                self.collector_browser_process.terminate()
+            except OSError:
+                pass
         self.destroy()
 
 
 def main() -> None:
+    if len(sys.argv) >= 4 and sys.argv[1] == "--collector-browser":
+        from collector_browser import run_browser
+        run_browser(int(sys.argv[2]), sys.argv[3])
+        return
     app = OsuCollectApp()
     app.mainloop()
 
