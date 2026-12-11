@@ -26,6 +26,47 @@ SAMPLE = {
 }
 
 
+BEATMAPS_PAGE = {
+    "hasMore": False,
+    "nextPageCursor": None,
+    "beatmaps": [
+        {
+            "id": 101,
+            "beatmapset_id": 12345,
+            "checksum": "0123456789abcdef0123456789abcdef",
+            "version": "Another",
+            "beatmapset": {
+                "artist": "Camellia",
+                "title": "Exit This Earth's Atomosphere",
+                "creator": "Camellia",
+            },
+        },
+        {
+            "id": 102,
+            "beatmapset_id": 12345,
+            "checksum": "1123456789abcdef0123456789abcdef",
+            "version": "Galaxy Collapse",
+            "beatmapset": {
+                "artist": "Kurokotei",
+                "title": "Galaxy Collapse",
+                "creator": "Kurokotei",
+            },
+        },
+        {
+            "id": 103,
+            "beatmapset_id": 67890,
+            "checksum": "2123456789abcdef0123456789abcdef",
+            "version": "Hard",
+            "beatmapset": {
+                "artist": "xi",
+                "title": "Blue Zenith",
+                "creator": "xi",
+            },
+        },
+    ],
+}
+
+
 class CoreTests(unittest.TestCase):
     def test_extract_numeric_or_url_id(self):
         self.assertEqual(core.extract_collection_id("1867"), 1867)
@@ -38,6 +79,44 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(collection.name, "Aim Control Collection")
         self.assertEqual(collection.set_count, 2)
         self.assertEqual(len(collection.checksums), 3)
+
+    def test_fetch_collection_adds_map_names_from_beatmaps_v2(self):
+        def fake_request(url, timeout=25):
+            return BEATMAPS_PAGE if "beatmapsV2" in url else SAMPLE
+
+        with patch.object(core, "_request_json", side_effect=fake_request):
+            collection = core.fetch_collection("1867")
+
+        first = collection.beatmapsets[0]
+        self.assertEqual(first.artist, "Kurokotei")
+        self.assertEqual(first.title, "Galaxy Collapse")
+        self.assertEqual(first.creator, "Kurokotei")
+        self.assertEqual(first.display_name, "Kurokotei — Galaxy Collapse")
+        self.assertEqual(collection.set_count, 2)
+
+    def test_download_progress_contains_map_name_and_set_id(self):
+        def fake_request(url, timeout=25):
+            return BEATMAPS_PAGE if "beatmapsV2" in url else SAMPLE
+
+        with patch.object(core, "_request_json", side_effect=fake_request):
+            collection = core.fetch_collection("1867")
+
+        def fake_download(beatmapset, folder, include_video, overwrite, cancel_event):
+            return beatmapset.set_id, "downloaded", "test mirror"
+
+        events = []
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            core, "_download_set", side_effect=fake_download
+        ):
+            core.download_collection(collection, tmp, threads=2, progress=events.append)
+
+        progress_events = [event for event in events if event.get("type") == "progress"]
+        self.assertEqual(len(progress_events), 2)
+        self.assertTrue(all("map_name" in event and "set_id" in event for event in progress_events))
+        self.assertIn(
+            ("Kurokotei — Galaxy Collapse", 12345),
+            [(event["map_name"], event["set_id"]) for event in progress_events],
+        )
 
     def test_collection_db_has_header_and_checksum_strings(self):
         payload = core.build_collection_db("My Maps", [
