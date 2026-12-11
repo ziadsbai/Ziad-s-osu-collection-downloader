@@ -27,7 +27,7 @@ echo Installing the EXE packager...
 if errorlevel 1 goto :error
 
 echo Building the Windows executable...
-.venv\Scripts\python.exe -m PyInstaller --clean --noconfirm --onefile --windowed --name ziads-osu-collection-downloader --icon assets\osu-collect.ico --distpath dist --workpath build\pyinstaller --specpath build app.py
+.venv\Scripts\python.exe -m PyInstaller --clean --noconfirm --onefile --windowed --name ziads-osu-collection-downloader --icon assets\osu-collect.ico --distpath dist --workpath build\pyinstaller app.py
 if errorlevel 1 goto :error
 
 echo.
