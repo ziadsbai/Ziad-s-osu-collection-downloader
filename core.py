@@ -439,6 +439,7 @@ def download_collection(
     emit("log", message=f"Preparing {total} beatmapsets for ‘{collection.name}’. ")
     emit("log", message=f"Destination: {folder}")
 
+    mapsets_by_id = {item.set_id: item for item in collection.beatmapsets}
     with ThreadPoolExecutor(max_workers=worker_count, thread_name_prefix="osu-map") as pool:
         futures = {
             pool.submit(
@@ -462,8 +463,7 @@ def download_collection(
                 cancelled += 1
             else:
                 failed += 1
-                pass
-            mapset = next((item for item in collection.beatmapsets if item.set_id == set_id), None)
+            mapset = mapsets_by_id.get(set_id)
             map_name = mapset.display_name if mapset else f"Beatmapset {set_id}"
             if status == "failed":
                 failures.append({"set_id": set_id, "name": map_name, "reason": detail})
