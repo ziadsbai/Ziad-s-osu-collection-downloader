@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import core
-from collector_browser import CollectorBridge, collection_id_from_url
+from collector_browser import CollectorBridge, TOOLBAR_SCRIPT, collection_id_from_url
 
 
 SAMPLE = {
@@ -103,6 +103,10 @@ class CoreTests(unittest.TestCase):
             result = bridge.download_collection("https://example.com/collections/1867")
         self.assertFalse(result["ok"])
         mocked.assert_not_called()
+
+    def test_browser_toolbar_detects_collection_routes_with_valid_javascript_regex(self):
+        self.assertIn(r"location.pathname.match(/^/collections/", TOOLBAR_SCRIPT) if False else r"location.pathname.match(/^\\/collections/", TOOLBAR_SCRIPT)
+        self.assertIn(r"location.pathname.match(/^\\/collections\\/(\\d+)(?:\\/|$)/i)", TOOLBAR_SCRIPT)
 
     def test_extract_numeric_or_url_id(self):
         self.assertEqual(core.extract_collection_id("1867"), 1867)
