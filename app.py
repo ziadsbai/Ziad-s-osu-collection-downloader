@@ -1328,6 +1328,10 @@ class OsuCollectApp(tk.Tk):
         ttk.Checkbutton(options, text="Include beatmap videos when a mirror supports it", variable=self.include_video_var).pack(anchor="w", pady=(15, 7))
         ttk.Checkbutton(options, text="Overwrite existing .osz files", variable=self.overwrite_var).pack(anchor="w", pady=7)
         ttk.Checkbutton(options, text="Open the output folder when a run finishes", variable=self.auto_open_var).pack(anchor="w", pady=7)
+        ttk.Checkbutton(
+            options, text="Reduce motion and animated transitions",
+            variable=self.reduce_motion_var,
+        ).pack(anchor="w", pady=7)
 
         footer = tk.Frame(page, bg=COLORS["bg"])
         footer.grid(row=2, column=0, sticky="ew", pady=(8, 0))
@@ -1488,6 +1492,7 @@ class OsuCollectApp(tk.Tk):
         self.download_button.configure(state="disabled")
         self.api_pill.configure(text="●  CONNECTING", fg=COLORS["yellow"])
         self.status_line.configure(text="Fetching collection details from osu!collector…")
+        self._set_preview_loading()
         self._append_log(f"Inspecting collection: {value}")
 
         def task() -> None:
@@ -1622,6 +1627,8 @@ class OsuCollectApp(tk.Tk):
             "include_video": bool(self.include_video_var.get()),
             "overwrite": bool(self.overwrite_var.get()),
             "auto_open_folder": bool(self.auto_open_var.get()),
+            "reduce_motion": bool(self.reduce_motion_var.get()),
+            "collected_mapsets": sorted(self.collected_set_ids),
             "last_collection": self.collection_var.get().strip(),
         })
         try:
@@ -1662,6 +1669,10 @@ class OsuCollectApp(tk.Tk):
                     if hasattr(self, "status_line") and self.status_line.winfo_exists():
                         self.status_line.configure(text="Collection could not be loaded.")
                     self._append_log(f"Inspect failed: {event['error']}")
+                    if self.collection:
+                        self._populate_collection_preview()
+                    else:
+                        self._refresh_map_browser()
                     messagebox.showerror("Could not inspect collection", event["error"])
                 elif kind == "log":
                     self._append_log(str(event.get("message", "")))
@@ -1669,6 +1680,20 @@ class OsuCollectApp(tk.Tk):
                     self._on_collector_download_requested(int(event.get("collection_id", 0)))
                 elif kind == "collector_browser_error":
                     self._on_collector_browser_error(str(event.get("error", "Unknown browser error")))
+                elif kind == "cover_loaded":
+                    set_id = int(event.get("set_id", 0))
+                    self.cover_requests.discard(set_id)
+                    photo = ImageTk.PhotoImage(event["image"], master=self)
+                    self.cover_cache[set_id] = photo
+                    if self.selected_set_id == set_id and hasattr(self, "detail_cover") and self.detail_cover.winfo_exists():
+                        self.detail_cover.configure(image=photo, text="")
+                        self.detail_cover.image = photo
+                elif kind == "cover_error":
+                    set_id = int(event.get("set_id", 0))
+                    self.cover_requests.discard(set_id)
+                    if self.selected_set_id == set_id and hasattr(self, "detail_cover") and self.detail_cover.winfo_exists():
+                        self.detail_cover.configure(image="", text="Cover art unavailable")
+                        self.detail_cover.image = None
                 elif kind == "progress":
                     self._on_progress(event)
                 elif kind == "done":
