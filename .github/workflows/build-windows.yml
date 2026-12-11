@@ -34,7 +34,6 @@ jobs:
           --icon assets/osu-collect.ico
           --distpath dist
           --workpath build/pyinstaller
-          --specpath build
           app.py
 
       - name: Verify executable exists
