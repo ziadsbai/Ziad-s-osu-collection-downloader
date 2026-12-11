@@ -114,7 +114,7 @@ TOOLBAR_SCRIPT = r"""
     use.textContent = 'Download collection ↓';
     use.disabled = true;
     use.onclick = async () => {
-      const target = location.pathname.match(/^\\/collections\\/(\\d+)(?:\\/|$)/i);
+      const target = location.pathname.match(/^\/collections\/(\d+)(?:\/|$)/i);
       if (!target) return;
       queuedCollectionId = target[1];
       use.disabled = true;
@@ -142,8 +142,8 @@ TOOLBAR_SCRIPT = r"""
     document.body.appendChild(bar);
 
     const update = () => {
-      const match = location.hostname.toLowerCase().replace(/^www\\./, '') === 'osucollector.com'
-        ? location.pathname.match(/^\\/collections\\/(\\d+)(?:\\/|$)/i)
+      const match = location.hostname.toLowerCase().replace(/^www\./, '') === 'osucollector.com'
+        ? location.pathname.match(/^\/collections\/(\d+)(?:\/|$)/i)
         : null;
       if (match) {
         if (queuedCollectionId === match[1]) {
