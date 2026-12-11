@@ -35,14 +35,7 @@ The executable is currently published as a GitHub Actions artifact rather than i
 To download the source code instead, use GitHub's **Code → Download ZIP** menu on the repository page.
 
 
-The Windows executable is produced by the GitHub Actions workflow. Once a build has completed:
-
-1. Open the repository's **Actions** tab.
-2. Select the latest **Build Windows executable** run.
-3. Under **Artifacts**, download `ziads-osu-collection-downloader-windows-x64`.
-4. Extract the artifact ZIP and launch `ziads-osu-collection-downloader.exe`.
-
-The workflow runs automatically on pushes to `main` and can also be started manually using **Run workflow**. Artifacts are retained for 30 days.
+The workflow runs automatically on pushes to `main` and can also be started manually using **Run workflow**.
 
 ## Run from source
 
