@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import math
 import os
@@ -12,7 +13,10 @@ import tkinter as tk
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from tkinter import filedialog, messagebox, ttk
 from pathlib import Path
+from urllib.request import Request, urlopen
 import webbrowser
+
+from PIL import Image, ImageOps, ImageTk
 
 from core import (
     CollectError,
@@ -25,7 +29,7 @@ from core import (
 from collector_browser import collection_id_from_url
 
 APP_NAME = "Ziad's osu collection downloader"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 
 COLORS = {
     "bg": "#080D19",
@@ -84,6 +88,16 @@ class OsuCollectApp(tk.Tk):
         self.download_rows: dict[int, str] = {}
         self.map_names: dict[int, str] = {}
         self.set_statuses: dict[int, str] = {}
+        self.map_search_var = tk.StringVar(value="")
+        self.map_sort_var = tk.StringVar(value="Artist A–Z")
+        self.collected_set_ids: set[int] = {
+            int(value) for value in self.config_data.get("collected_mapsets", [])
+            if str(value).isdigit()
+        }
+        self.selected_set_id: int | None = None
+        self.cover_cache: dict[int, ImageTk.PhotoImage] = {}
+        self.cover_requests: set[int] = set()
+        self.reduce_motion_var = tk.BooleanVar(value=bool(self.config_data.get("reduce_motion", False)))
         self.collector_callback_server: ThreadingHTTPServer | None = None
         self.collector_callback_token = ""
         self.collector_browser_process: subprocess.Popen | None = None
@@ -104,6 +118,8 @@ class OsuCollectApp(tk.Tk):
         self._build_shell()
         self._show_page("get")
         self._animate_brand()
+        self.bind_all("<Control-k>", self._focus_map_search)
+        self.bind_all("<Control-K>", self._focus_map_search)
         self._poll_events()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
@@ -129,7 +145,7 @@ class OsuCollectApp(tk.Tk):
             background=COLORS["surface"],
             foreground=COLORS["text"],
             fieldbackground=COLORS["surface"],
-            rowheight=36,
+            rowheight=40,
             borderwidth=0,
             font=(FONT, 9),
             relief="flat",
@@ -148,6 +164,11 @@ class OsuCollectApp(tk.Tk):
             background=[("selected", "#354C70")],
             foreground=[("selected", "#FFFFFF")],
         )
+        style.map("TEntry", bordercolor=[("focus", COLORS["pink"])], lightcolor=[("focus", COLORS["pink"])])
+        style.configure("TCombobox", fieldbackground=COLORS["surface"], foreground=COLORS["text"],
+                        background=COLORS["panel2"], arrowcolor=COLORS["muted"], padding=8)
+        style.map("TCombobox", fieldbackground=[("readonly", COLORS["surface"])],
+                  foreground=[("readonly", COLORS["text"])])
         style.configure(
             "Horizontal.TProgressbar",
             troughcolor=COLORS["panel3"],
@@ -388,6 +409,8 @@ class OsuCollectApp(tk.Tk):
 
     def _animate_page_entry(self) -> None:
         """A short, restrained slide-in for each workspace page."""
+        if self.reduce_motion_var.get():
+            return
         children = self.page_host.winfo_children()
         if not children:
             return
@@ -415,6 +438,12 @@ class OsuCollectApp(tk.Tk):
         return "#" + "".join(f"{channel:02X}" for channel in channels)
 
     def _animate_brand(self) -> None:
+        if self.reduce_motion_var.get():
+            try:
+                self.brand_mark.itemconfigure(self.brand_ring, outline=COLORS["pink"], width=2)
+            except tk.TclError:
+                pass
+            return
         try:
             if not self.winfo_exists():
                 return
@@ -468,11 +497,15 @@ class OsuCollectApp(tk.Tk):
             font=(FONT, 9, "bold"),
             cursor="hand2",
             disabledforeground="#F9D7E4" if primary else COLORS["muted2"],
-            highlightthickness=0,
-            highlightbackground=bg,
+            highlightthickness=2,
+            highlightbackground=COLORS["stroke"],
+            highlightcolor=COLORS["pink"],
+            takefocus=True,
             relief="flat",
             overrelief="flat",
         )
+        button.bind("<FocusIn>", lambda _event: button.configure(highlightbackground=COLORS["pink"]))
+        button.bind("<FocusOut>", lambda _event: button.configure(highlightbackground=COLORS["stroke"]))
         button.bind("<Enter>", lambda _event: button.configure(bg=active) if str(button["state"]) != "disabled" else None)
         button.bind("<Leave>", lambda _event: button.configure(bg=bg) if str(button["state"]) != "disabled" else None)
         return button
