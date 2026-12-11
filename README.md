@@ -17,7 +17,23 @@ A Windows desktop app for downloading beatmapsets from an [osu!collector](https:
 - **Track progress** in the downloads page and activity log.
 - **Remember settings** such as the output folder and download options between launches.
 
-## Download the app
+## Download
+
+### Ready-to-run Windows app (.exe)
+
+**[Open the latest successful Windows build and download the executable](https://github.com/ziadsbai/Ziad-s-osu-collection-downloader/actions/workflows/build-windows.yml)**
+
+1. Open the latest successful **Build Windows executable** workflow run.
+2. Scroll to the **Artifacts** section at the bottom of the run summary.
+3. Download `ziads-osu-collection-downloader-windows-x64`.
+4. Extract the ZIP file and run `ziads-osu-collection-downloader.exe`.
+
+The executable is currently published as a GitHub Actions artifact rather than in the source-code file list. Build artifacts are retained for 30 days; a new successful build creates a fresh download.
+
+### Project source code
+
+To download the source code instead, use GitHub's **Code → Download ZIP** menu on the repository page.
+
 
 The Windows executable is produced by the GitHub Actions workflow. Once a build has completed:
 
