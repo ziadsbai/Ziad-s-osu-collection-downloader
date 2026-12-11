@@ -808,6 +808,7 @@ class OsuCollectApp(tk.Tk):
     def _populate_collection_preview(self) -> None:
         collection = self.collection
         if not collection:
+            self._refresh_map_browser()
             return
         if not hasattr(self, "preview_table") or not self.preview_table.winfo_exists():
             return
@@ -820,29 +821,296 @@ class OsuCollectApp(tk.Tk):
         self._set_stat(self.stat_sets, f"{collection.set_count:,}")
         self._set_stat(self.stat_diffs, f"{len(collection.checksums):,}")
         self._set_stat(self.stat_favs, f"{collection.favourites:,}")
-        self.preview_note.configure(text=f"{collection.set_count:,} sets  ·  {len(collection.checksums):,} difficulty checksums")
-
-        for row in self.preview_table.get_children():
-            self.preview_table.delete(row)
-        self.set_rows.clear()
-        self.map_names = {}
-        for item in collection.beatmapsets:
-            status = self.set_statuses.get(item.set_id, "Ready")
-            self.map_names[item.set_id] = item.display_name
-            tag = "downloaded" if status == "Downloaded" else ("failed" if status == "Failed" else "ready")
-            row_id = self.preview_table.insert(
-                "",
-                "end",
-                values=(item.display_name, item.set_id, len(item.beatmap_ids), status),
-                tags=(tag,),
-            )
-            self.set_rows[item.set_id] = row_id
-
+        self._refresh_map_browser()
         if hasattr(self, "download_button") and self.download_button.winfo_exists():
             self.download_button.configure(state="normal" if not self.is_downloading else "disabled")
         if hasattr(self, "status_line") and self.status_line.winfo_exists():
             missing = f"  ·  {len(collection.unknown_checksums)} maps with unavailable checksums" if collection.unknown_checksums else ""
             self.status_line.configure(text=f"Collection loaded · {collection.set_count:,} beatmapsets ready{missing}.")
+
+    def _refresh_map_browser(self, prefer_set_id: int | None = None) -> None:
+        if not hasattr(self, "preview_table") or not self.preview_table.winfo_exists():
+            return
+        selected_id = prefer_set_id if prefer_set_id is not None else self.selected_set_id
+        for row in self.preview_table.get_children():
+            self.preview_table.delete(row)
+        self.set_rows.clear()
+        self.map_names = {}
+
+        collection = self.collection
+        if not collection:
+            self.preview_note.configure(text="No collection loaded")
+            self.preview_table.insert(
+                "", "end",
+                values=("Inspect a collection to see its beatmaps", "—", "—", "—", "Waiting"),
+                tags=("skeleton",),
+            )
+            self._show_empty_map_detail("Your map details will appear here after you inspect a collection.")
+            return
+
+        query = self.map_search_var.get().strip().casefold() if hasattr(self, "map_search_var") else ""
+        items = []
+        for item in collection.beatmapsets:
+            haystack = " ".join((
+                item.artist, item.title, item.creator, str(item.set_id),
+                " ".join(diff.version for diff in item.difficulties),
+            )).casefold()
+            if not query or query in haystack:
+                items.append(item)
+
+        sort_mode = self.map_sort_var.get() if hasattr(self, "map_sort_var") else "Artist A–Z"
+        if sort_mode == "Title A–Z":
+            items.sort(key=lambda item: (item.title.casefold(), item.artist.casefold(), item.set_id))
+        elif sort_mode == "Most difficulties":
+            items.sort(key=lambda item: (-len(item.beatmap_ids), item.display_name.casefold()))
+        elif sort_mode == "Set ID ↑":
+            items.sort(key=lambda item: item.set_id)
+        elif sort_mode == "Set ID ↓":
+            items.sort(key=lambda item: item.set_id, reverse=True)
+        else:
+            items.sort(key=lambda item: (item.artist.casefold(), item.title.casefold(), item.set_id))
+
+        self.preview_note.configure(text=f"{len(items):,} of {collection.set_count:,} beatmapsets")
+        if not items:
+            self.preview_table.insert(
+                "", "end",
+                values=("No maps match this search", "—", "—", "—", "Try another term"),
+                tags=("skeleton",),
+            )
+            self._show_empty_map_detail("No beatmaps match that search. Try an artist, title, mapper, or set ID.")
+            return
+
+        for item in items:
+            status = self.set_statuses.get(item.set_id, "Ready")
+            self.map_names[item.set_id] = item.display_name
+            if status == "Downloaded":
+                tag = "downloaded"
+            elif status == "Failed":
+                tag = "failed"
+            elif item.set_id in self.collected_set_ids:
+                tag = "collected"
+            else:
+                tag = "ready"
+            row_id = self.preview_table.insert(
+                "",
+                "end",
+                values=(
+                    ("♥  " if item.set_id in self.collected_set_ids else "") + item.display_name,
+                    item.creator or "—",
+                    item.set_id,
+                    len(item.beatmap_ids),
+                    status,
+                ),
+                tags=(tag,),
+            )
+            self.set_rows[item.set_id] = row_id
+
+        target = selected_id if selected_id in self.set_rows else items[0].set_id
+        row_id = self.set_rows[target]
+        self.preview_table.selection_set(row_id)
+        self.preview_table.focus(row_id)
+        self.preview_table.see(row_id)
+        selected = next((item for item in items if item.set_id == target), items[0])
+        self._show_map_detail(selected)
+
+    def _set_preview_loading(self) -> None:
+        if not hasattr(self, "preview_table") or not self.preview_table.winfo_exists():
+            return
+        for row in self.preview_table.get_children():
+            self.preview_table.delete(row)
+        self.set_rows.clear()
+        for _ in range(4):
+            self.preview_table.insert(
+                "", "end",
+                values=("Loading beatmap metadata…", "—", "—", "—", "Loading"),
+                tags=("skeleton",),
+            )
+        self.preview_note.configure(text="Fetching collection metadata…")
+        self._show_empty_map_detail("Loading map details. The rest of the app remains available.")
+
+    def _detail_stat(self, parent: tk.Widget, heading: str, value: str) -> tk.Frame:
+        tile = tk.Frame(
+            parent, bg=COLORS["surface"], padx=8, pady=5,
+            highlightbackground=COLORS["stroke"], highlightthickness=1,
+        )
+        tile.pack(side="left", fill="x", expand=True, padx=2)
+        tk.Label(
+            tile, text=heading, bg=COLORS["surface"], fg=COLORS["muted2"],
+            font=(FONT, 6, "bold"),
+        ).pack(anchor="w")
+        value_label = tk.Label(
+            tile, text=value, bg=COLORS["surface"], fg=COLORS["text"],
+            font=(FONT, 9, "bold"),
+        )
+        value_label.pack(anchor="w", pady=(2, 0))
+        tile.value_label = value_label  # type: ignore[attr-defined]
+        return tile
+
+    @staticmethod
+    def _format_duration(seconds: int) -> str:
+        minutes, remainder = divmod(max(0, int(seconds)), 60)
+        return f"{minutes}:{remainder:02d}"
+
+    @staticmethod
+    def _format_range(values: list[float], suffix: str, decimals: int = 1) -> str:
+        if not values:
+            return "—"
+        low, high = min(values), max(values)
+        formatter = f"{{:.{decimals}f}}"
+        if abs(high - low) < 0.0001:
+            return f"{formatter.format(low)}{suffix}"
+        return f"{formatter.format(low)}–{formatter.format(high)}{suffix}"
+
+    def _show_empty_map_detail(self, message: str) -> None:
+        if not hasattr(self, "detail_title") or not self.detail_title.winfo_exists():
+            return
+        self.selected_set_id = None
+        self.detail_cover.configure(image="", text="osu! beatmap cover")
+        self.detail_cover.image = None
+        self.detail_title.configure(text="Select a beatmap")
+        self.detail_artist.configure(text=message)
+        self.detail_mapper.configure(text="Artist, mapper, and difficulty details")
+        self.detail_star.value_label.configure(text="—")
+        self.detail_bpm.value_label.configure(text="—")
+        self.detail_length.value_label.configure(text="—")
+        self.detail_mods.configure(text="Mods: not provided")
+        self.detail_difficulties.configure(state="normal")
+        self.detail_difficulties.delete("1.0", "end")
+        self.detail_difficulties.insert("1.0", "Choose a map from the list to inspect its difficulties.")
+        self.detail_difficulties.configure(state="disabled")
+        self.detail_collect_button.configure(state="disabled", text="Collect map +")
+        self.detail_open_button.configure(state="disabled")
+
+    def _on_map_selected(self, _event=None) -> None:
+        if not hasattr(self, "preview_table") or not self.preview_table.winfo_exists():
+            return
+        selection = self.preview_table.selection()
+        if not selection:
+            return
+        values = self.preview_table.item(selection[0], "values")
+        if not values or len(values) < 3:
+            return
+        try:
+            set_id = int(values[2])
+        except (TypeError, ValueError):
+            return
+        if not self.collection:
+            return
+        item = next((entry for entry in self.collection.beatmapsets if entry.set_id == set_id), None)
+        if item is not None:
+            self._show_map_detail(item)
+
+    def _show_map_detail(self, item) -> None:
+        self.selected_set_id = item.set_id
+        self.detail_title.configure(text=item.title or item.display_name)
+        self.detail_artist.configure(text=f"{item.artist or 'Artist not provided'}   ·   #{item.set_id}")
+        self.detail_mapper.configure(text=f"Mapped by {item.creator or 'not provided'}")
+
+        difficulties = list(item.difficulties)
+        stars = [diff.stars for diff in difficulties if diff.stars is not None]
+        bpms = [diff.bpm for diff in difficulties if diff.bpm is not None]
+        lengths = [diff.length_seconds for diff in difficulties if diff.length_seconds is not None]
+        self.detail_star.value_label.configure(text=self._format_range(stars, "★", 2))
+        self.detail_bpm.value_label.configure(text=self._format_range(bpms, "", 0))
+        length_text = "—"
+        if lengths:
+            ordered = sorted(lengths)
+            length_text = self._format_duration(ordered[0])
+            if ordered[-1] != ordered[0]:
+                length_text += "–" + self._format_duration(ordered[-1])
+        self.detail_length.value_label.configure(text=length_text)
+
+        mods = sorted({mod for diff in difficulties for mod in diff.mods})
+        self.detail_mods.configure(text="Mods: " + (", ".join(mods) if mods else "not specified by source"))
+        self.detail_difficulties.configure(state="normal")
+        self.detail_difficulties.delete("1.0", "end")
+        if difficulties:
+            for diff in difficulties:
+                parts = [diff.version or f"Beatmap {diff.beatmap_id}"]
+                if diff.stars is not None:
+                    parts.append(f"{diff.stars:.2f}★")
+                if diff.bpm is not None:
+                    parts.append(f"{diff.bpm:g} BPM")
+                if diff.length_seconds is not None:
+                    parts.append(self._format_duration(diff.length_seconds))
+                if diff.mods:
+                    parts.append("+".join(diff.mods))
+                self.detail_difficulties.insert("end", " · ".join(parts) + "\n")
+        elif item.beatmap_ids:
+            self.detail_difficulties.insert(
+                "1.0",
+                f"{len(item.beatmap_ids)} difficulty entries are linked to this set. Names and stats were not included in the source response.",
+            )
+        else:
+            self.detail_difficulties.insert("1.0", "Difficulty details are not available for this mapset.")
+        self.detail_difficulties.configure(state="disabled")
+
+        collected = item.set_id in self.collected_set_ids
+        self.detail_collect_button.configure(
+            state="normal", text="Collected ✓" if collected else "Collect map +"
+        )
+        self.detail_open_button.configure(state="normal")
+
+        cached = self.cover_cache.get(item.set_id)
+        if cached is not None:
+            self.detail_cover.configure(image=cached, text="")
+            self.detail_cover.image = cached
+        else:
+            self.detail_cover.configure(image="", text="Loading cover art…")
+            self.detail_cover.image = None
+            self._request_map_cover(item.set_id)
+
+    def _request_map_cover(self, set_id: int) -> None:
+        if set_id in self.cover_cache or set_id in self.cover_requests:
+            return
+        self.cover_requests.add(set_id)
+
+        def task() -> None:
+            try:
+                request = Request(
+                    f"https://assets.ppy.sh/beatmaps/{set_id}/covers/cover.jpg",
+                    headers={"User-Agent": "Ziad-osu-collection-studio/1.4"},
+                )
+                with urlopen(request, timeout=12) as response:
+                    payload = response.read(4 * 1024 * 1024 + 1)
+                if len(payload) > 4 * 1024 * 1024:
+                    raise ValueError("Cover image is larger than the 4 MiB limit.")
+                with Image.open(io.BytesIO(payload)) as source:
+                    cover = ImageOps.fit(
+                        source.convert("RGB"), (280, 105),
+                        method=Image.Resampling.LANCZOS,
+                    )
+                self.events.put({"type": "cover_loaded", "set_id": set_id, "image": cover})
+            except Exception as exc:
+                self.events.put({"type": "cover_error", "set_id": set_id, "error": str(exc)})
+
+        threading.Thread(target=task, name=f"cover-{set_id}", daemon=True).start()
+
+    def _toggle_collected_map(self) -> None:
+        set_id = self.selected_set_id
+        if set_id is None:
+            return
+        if set_id in self.collected_set_ids:
+            self.collected_set_ids.remove(set_id)
+        else:
+            self.collected_set_ids.add(set_id)
+        self._persist_config()
+        self._refresh_map_browser(prefer_set_id=set_id)
+
+    def _open_selected_on_osu(self) -> None:
+        if self.selected_set_id is not None:
+            webbrowser.open(f"https://osu.ppy.sh/beatmapsets/{self.selected_set_id}")
+
+    def _focus_map_search(self, _event=None):
+        if self.current_page == "get" and hasattr(self, "map_search_entry"):
+            try:
+                if self.map_search_entry.winfo_exists():
+                    self.map_search_entry.focus_set()
+                    self.map_search_entry.selection_range(0, "end")
+                    return "break"
+            except tk.TclError:
+                pass
+        return None
 
     def _stat_tile(self, parent: tk.Widget, heading: str, value: str) -> tk.Frame:
         tile = tk.Frame(
