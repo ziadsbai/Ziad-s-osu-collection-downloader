@@ -1,1 +1,110 @@
-# Ziad-s-osu-collection-downloader
+# Ziad's osu collection downloader
+
+A Windows desktop app for downloading beatmapsets from an [osu!collector](https://osucollector.com/) collection and preparing the result for osu!. It provides a dark, osu!-inspired interface for inspecting collections, managing downloads, and tracking progress.
+
+![Application preview](assets/ui-preview.png)
+
+## Features
+
+- **Inspect a collection** using its osu!collector URL or numeric collection ID.
+- **Preview beatmapsets** and view the collection's name, uploader, beatmapset count, difficulty count, and favourites.
+- **Download in parallel** with configurable concurrency.
+- **Mirror fallback** when a download host is unavailable.
+- **Validate `.osz` files** before keeping them.
+- **Resume/update downloads** by skipping already-downloaded valid beatmapsets.
+- **Retry failures** without needing to download successful files again.
+- **Generate `collection.db`** from the available difficulty checksums so the collection can be imported into osu!stable.
+- **Track progress** in the downloads page and activity log.
+- **Remember settings** such as the output folder and download options between launches.
+
+## Download the app
+
+The Windows executable is produced by the GitHub Actions workflow. Once a build has completed:
+
+1. Open the repository's **Actions** tab.
+2. Select the latest **Build Windows executable** run.
+3. Under **Artifacts**, download `ziads-osu-collection-downloader-windows-x64`.
+4. Extract the artifact ZIP and launch `ziads-osu-collection-downloader.exe`.
+
+The workflow runs automatically on pushes to `main` and can also be started manually using **Run workflow**. Artifacts are retained for 30 days.
+
+## Run from source
+
+**Requirements:** Windows 10 or 11 and Python 3.10 or newer. The standard Python installer includes Tkinter on Windows.
+
+1. Download or clone this repository.
+2. Extract the project folder if downloaded as a ZIP.
+3. Double-click `run.bat`, or run `py -3 app.py` from Command Prompt in the project folder.
+4. Paste an osu!collector collection URL or numeric ID.
+5. Select **Inspect collection**, choose an output folder, and start the download.
+
+The app uses Python's standard library at runtime; no third-party Python packages are required to run it from source.
+
+## Build the Windows executable yourself
+
+On Windows with Python 3.10 or newer installed:
+
+1. Double-click `build.bat`.
+2. The script creates a local virtual environment and installs PyInstaller.
+3. When it finishes, the standalone executable is in:
+
+   ```text
+   dist/ziads-osu-collection-downloader.exe
+   ```
+
+The build uses PyInstaller's one-file and windowed options, so the target computer does not need a separate Python installation. Windows may show its normal first-run security prompt for an unsigned executable.
+
+## Using the downloaded files
+
+The selected output folder contains:
+
+- `<beatmapset-id>.osz` for each beatmapset that was successfully downloaded and validated.
+- `collection.db`, containing the collection name and available difficulty MD5 checksums.
+
+For **osu!stable**, use a collection manager to import the generated `collection.db` and the downloaded beatmaps. For **osu!lazer**, use its import-from-previous-install workflow and select the folder containing the `.osz` files and `collection.db`.
+
+The app does not modify an existing osu! installation or automatically merge with an existing `collection.db`.
+
+## Project layout
+
+```text
+.
+├── app.py                         # Tkinter desktop interface
+├── core.py                        # Collection, download, validation, and DB logic
+├── assets/
+│   ├── osu-collect.ico            # Windows executable icon
+│   ├── osu-collect.png            # App artwork
+│   └── ui-preview.png             # Screenshot used above
+├── tests/
+│   └── test_core.py               # Backend unit tests
+├── .github/workflows/
+│   └── build-windows.yml          # Windows executable build
+├── build.bat                      # Local Windows EXE build
+└── run.bat                        # Run from source on Windows
+```
+
+## Development and tests
+
+Run the backend unit tests with:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Start the desktop app with:
+
+```bash
+python app.py
+```
+
+## Current limitations
+
+This release focuses on the collection download/update workflow. It does not currently implement the upstream terminal app's advanced criteria-based map search or osu! account login. Some collections may lack difficulty checksums in their metadata; only available valid checksums are written to `collection.db`.
+
+Beatmap downloads rely on third-party public mirrors. Their availability, URL formats, rate limits, and video support may change independently of this project. Mirror fallback is attempted when a configured host fails.
+
+## License and attribution
+
+This independent GUI implementation is released under the MIT License; see [LICENSE](LICENSE). It is inspired by the collection workflow in [uwuclxdy/osu-collect](https://github.com/uwuclxdy/osu-collect). See [UPSTREAM-NOTICE.txt](UPSTREAM-NOTICE.txt) for attribution and clarification. The upstream project is dual-licensed under MIT OR Apache-2.0.
+
+This application is not affiliated with or endorsed by osu!, ppy, osu!collector, or the maintainers of the upstream project.

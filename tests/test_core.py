@@ -1,0 +1,94 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import core
+
+
+SAMPLE = {
+    "id": 1867,
+    "name": "Aim Control Collection",
+    "description": "A sample collection",
+    "uploader": {"username": "Mapper"},
+    "beatmapCount": 3,
+    "favourites": 12,
+    "unknownChecksums": [],
+    "beatmapsets": [
+        {"id": 12345, "beatmaps": [
+            {"id": 101, "checksum": "0123456789abcdef0123456789abcdef"},
+            {"id": 102, "checksum": "1123456789abcdef0123456789abcdef"},
+        ]},
+        {"id": 67890, "beatmaps": [
+            {"id": 103, "checksum": "2123456789abcdef0123456789abcdef"},
+        ]},
+    ],
+}
+
+
+class CoreTests(unittest.TestCase):
+    def test_extract_numeric_or_url_id(self):
+        self.assertEqual(core.extract_collection_id("1867"), 1867)
+        self.assertEqual(core.extract_collection_id("https://osucollector.com/collections/1867/aim-control"), 1867)
+
+    def test_fetch_collection_parses_checksums(self):
+        with patch.object(core, "_request_json", return_value=SAMPLE):
+            collection = core.fetch_collection("1867")
+        self.assertEqual(collection.collection_id, 1867)
+        self.assertEqual(collection.name, "Aim Control Collection")
+        self.assertEqual(collection.set_count, 2)
+        self.assertEqual(len(collection.checksums), 3)
+
+    def test_collection_db_has_header_and_checksum_strings(self):
+        payload = core.build_collection_db("My Maps", [
+            "0123456789abcdef0123456789abcdef",
+            "1123456789abcdef0123456789abcdef",
+        ])
+        self.assertEqual(int.from_bytes(payload[:4], "little", signed=True), 20191106)
+        self.assertEqual(int.from_bytes(payload[4:8], "little", signed=True), 1)
+        self.assertIn(b"My Maps", payload)
+        self.assertIn(b"0123456789abcdef0123456789abcdef", payload)
+
+    def test_write_collection_db_is_created(self):
+        with patch.object(core, "_request_json", return_value=SAMPLE):
+            collection = core.fetch_collection("1867")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = core.write_collection_db(Path(tmp), collection)
+            self.assertTrue(path.exists())
+            self.assertGreater(path.stat().st_size, 20)
+
+    def test_download_run_writes_db_and_reports_counts(self):
+        with patch.object(core, "_request_json", return_value=SAMPLE):
+            collection = core.fetch_collection("1867")
+        def fake_download(beatmapset, folder, include_video, overwrite, cancel_event):
+            return beatmapset.set_id, "downloaded", "test mirror"
+        events = []
+        with tempfile.TemporaryDirectory() as tmp, patch.object(core, "_download_set", side_effect=fake_download):
+            result = core.download_collection(collection, tmp, threads=2, progress=events.append)
+            self.assertTrue((Path(tmp) / "collection.db").exists())
+        self.assertEqual(result["downloaded"], 2)
+        self.assertEqual(result["failed"], 0)
+        self.assertEqual(result["total"], 2)
+        self.assertTrue(any(event.get("type") == "done" for event in events))
+
+    def test_mirror_urls_use_documented_routes(self):
+        urls = dict(core._mirror_urls(12345, include_video=True))
+        self.assertEqual(urls["osu!direct"], "https://osu.direct/api/d/12345")
+        self.assertEqual(urls["Nerinyan"], "https://api.nerinyan.moe/d/12345")
+        self.assertEqual(urls["catboy.best"], "https://catboy.best/d/12345")
+        self.assertEqual(urls["Beatconnect"], "https://beatconnect.io/b/12345")
+        self.assertEqual(urls["Sayobot"], "https://txy1.sayobot.cn/beatmaps/download/full/12345")
+        self.assertEqual(urls["Hinamizawa"], "https://mirror.hinamizawa.ai/api/v1/hinai/d/12345")
+
+    def test_no_video_uses_supported_mirror_options(self):
+        urls = dict(core._mirror_urls(12345, include_video=False))
+        self.assertEqual(urls["Sayobot"], "https://txy1.sayobot.cn/beatmaps/download/novideo/12345")
+        self.assertEqual(urls["Hinamizawa"], "https://mirror.hinamizawa.ai/api/v1/hinai/d/12345?noVideo=1")
+
+    def test_invalid_checksum_is_not_written(self):
+        with self.assertRaises(core.CollectError):
+            core.build_collection_db("Empty", ["not-a-checksum"])
+
+
+if __name__ == "__main__":
+    unittest.main()

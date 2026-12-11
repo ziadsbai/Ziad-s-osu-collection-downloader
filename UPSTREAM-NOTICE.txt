@@ -1,0 +1,11 @@
+This is an independent desktop GUI implementation inspired by the collection
+workflow documented by uwuclxdy/osu-collect:
+https://github.com/uwuclxdy/osu-collect
+
+The upstream osu-collect project is dual-licensed under MIT OR Apache-2.0.
+This GUI release does not include upstream source files or its executable.
+It uses the public osu!collector collection metadata endpoint and independently
+implements the download and collection database workflow.
+
+This application is not affiliated with or endorsed by osu!, ppy, osu!collector,
+or the maintainers of uwuclxdy/osu-collect.
