@@ -1,0 +1,53 @@
+name: Build Windows executable
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run backend tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: Build standalone Windows executable
+        run: >-
+          python -m PyInstaller --clean --noconfirm --onefile --windowed
+          --name ziads-osu-collection-downloader
+          --icon assets/osu-collect.ico
+          --distpath dist
+          --workpath build/pyinstaller
+          --specpath build
+          app.py
+
+      - name: Verify executable exists
+        shell: pwsh
+        run: |
+          $exe = "dist/ziads-osu-collection-downloader.exe"
+          if (!(Test-Path $exe)) { throw "Executable was not created: $exe" }
+          Get-Item $exe | Format-List Name, Length, FullName
+
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: ziads-osu-collection-downloader-windows-x64
+          path: dist/ziads-osu-collection-downloader.exe
+          if-no-files-found: error
+          retention-days: 30
