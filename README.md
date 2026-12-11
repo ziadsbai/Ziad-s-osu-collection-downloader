@@ -8,7 +8,10 @@ A Windows desktop app for downloading beatmapsets from an [osu!collector](https:
 
 - **Browse osu!collector inside the app** and start a collection download with one click from its page.
 - **Inspect a collection** using its URL or numeric collection ID.
-- **Preview beatmapsets** and view the collection's name, uploader, beatmapset count, difficulty count, and favourites.
+- **Browse collection maps** with live search and sorting by artist, title, difficulty count, or set ID.
+- **Inspect individual beatmapsets** with cover art, artist, mapper, difficulty names, and any stars/BPM/length/mod metadata supplied by osu!collector.
+- **Save maps locally** with a persistent Collect / Collected toggle, separate from download status.
+- **Preview collection details** including its name, uploader, beatmapset count, difficulty count, and favourites.
 - **Download in parallel** with configurable concurrency.
 - **Readable `.osz` filenames** using artist, song title, and beatmapset ID. Older ID-only files are renamed when possible rather than downloaded again.
 - **Mirror fallback** when a download host is unavailable.
@@ -45,11 +48,12 @@ The workflow runs automatically on pushes to `main` and can also be started manu
 
 1. Download or clone this repository.
 2. Extract the project folder if downloaded as a ZIP.
-3. Double-click `run.bat`, or run `py -3 app.py` from Command Prompt in the project folder.
-4. Click **Browse osu!collector**, open a collection, and press **Download collection** once. The app loads the maps, switches to the Download Center, and starts downloading automatically.
-5. Or paste a collection URL/ID and use the normal Inspect / Download buttons.
+3. Install the app dependencies with `py -3 -m pip install -r requirements.txt`.
+4. Double-click `run.bat`, or run `py -3 app.py` from Command Prompt in the project folder.
+5. Click **Browse osu!collector**, open a collection, and press **Download collection** once. The app loads the maps, switches to the Download Center, and starts downloading automatically.
+6. Or paste a collection URL/ID and use the normal Inspect / Download buttons.
 
-The app uses `pywebview` for its app-owned osu!collector browser window. On Windows, the browser uses Microsoft Edge WebView2 Runtime; it may need to be installed separately on some systems. See [Microsoft's WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
+The app uses `pywebview` for its app-owned osu!collector browser window and Pillow to render beatmap cover art. On Windows, the browser uses Microsoft Edge WebView2 Runtime; it may need to be installed separately on some systems. See [Microsoft's WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
 
 ## Build the Windows executable yourself
 
@@ -110,7 +114,7 @@ python app.py
 
 ## Current limitations
 
-This release focuses on the collection download/update workflow. It does not currently implement the upstream terminal app's advanced criteria-based map search or osu! account login. Some collections may lack difficulty checksums in their metadata; only available valid checksums are written to `collection.db`.
+This release focuses on browsing the maps in a chosen osu!collector collection and downloading them. It does not implement global osu! beatmap search or osu! account login. Per-difficulty stars, BPM, length, and mods are displayed only when osu!collector includes those fields in its response; missing fields are shown as unavailable rather than estimated. Saved-map toggles are stored locally in the app configuration and do not modify an osu! account or an existing osu! collection.
 
 Beatmap downloads rely on third-party public mirrors. Their availability, URL formats, rate limits, and video support may change independently of this project. Mirror fallback is attempted when a configured host fails.
 
