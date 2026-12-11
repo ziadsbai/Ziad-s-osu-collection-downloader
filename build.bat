@@ -23,7 +23,7 @@ if not exist ".venv\Scripts\python.exe" (
 )
 
 echo Installing app and EXE dependencies...
-.venv\Scripts\python.exe -m pip install --upgrade pip pyinstaller pywebview
+.venv\Scripts\python.exe -m pip install --upgrade pip pyinstaller -r requirements.txt
 if errorlevel 1 goto :error
 
 echo Building the Windows executable...
