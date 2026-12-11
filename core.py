@@ -46,6 +46,16 @@ class BeatmapSet:
     set_id: int
     checksums: tuple[str, ...]
     beatmap_ids: tuple[int, ...]
+    title: str = ""
+    artist: str = ""
+    creator: str = ""
+
+    @property
+    def display_name(self) -> str:
+        """Human-readable mapset label; keep the set ID in its own UI column."""
+        if self.artist and self.title:
+            return f"{self.artist} — {self.title}"
+        return self.title or self.artist or f"Beatmapset {self.set_id}"
 
 
 @dataclass(frozen=True)
@@ -111,10 +121,19 @@ def _request_json(url: str, timeout: int = 25) -> dict:
 
 
 def fetch_collection(value: str) -> Collection:
+    """Load a collection and enrich its set references with human-readable map metadata.
+
+    osu!Collector's collection detail endpoint contains set IDs and difficulty
+    checksums. Its beatmapsV2 endpoint supplies the related artist/title/creator
+    fields, so paginate that endpoint to name every mapset rather than only the
+    first screenful.
+    """
     collection_id = extract_collection_id(value)
     data = _request_json(f"{API_BASE}{collection_id}")
 
-    beatmapsets: list[BeatmapSet] = []
+    # Keep the ordering from the collection detail response while accumulating
+    # checksum and metadata fields from the paginated beatmapsV2 response.
+    records: dict[int, dict] = {}
     for item in data.get("beatmapsets", []) or []:
         if not isinstance(item, dict):
             continue
@@ -122,24 +141,107 @@ def fetch_collection(value: str) -> Collection:
             set_id = int(item.get("id"))
         except (TypeError, ValueError):
             continue
-        checksums: list[str] = []
-        beatmap_ids: list[int] = []
+        raw_meta = item.get("beatmapset") if isinstance(item.get("beatmapset"), dict) else item
+        records[set_id] = {
+            "checksums": [],
+            "beatmap_ids": [],
+            "title": str(raw_meta.get("title") or raw_meta.get("title_unicode") or "").strip(),
+            "artist": str(raw_meta.get("artist") or raw_meta.get("artist_unicode") or "").strip(),
+            "creator": str(raw_meta.get("creator") or "").strip(),
+        }
         for beatmap in item.get("beatmaps", []) or []:
             if not isinstance(beatmap, dict):
                 continue
             try:
-                beatmap_id = int(beatmap.get("id"))
-                beatmap_ids.append(beatmap_id)
+                records[set_id]["beatmap_ids"].append(int(beatmap.get("id")))
             except (TypeError, ValueError):
                 pass
             checksum = str(beatmap.get("checksum") or "").strip().lower()
             if re.fullmatch(r"[0-9a-f]{32}", checksum):
-                checksums.append(checksum)
-        beatmapsets.append(BeatmapSet(
+                records[set_id]["checksums"].append(checksum)
+
+    if not records:
+        raise CollectError("This collection contains no downloadable beatmapsets.")
+
+    # Fetch every difficulty page so each set has its proper artist/title.
+    # osu!Collector's current public endpoint caps perPage at 100; cursor-based
+    # pagination is used for larger collections. A one-second inter-page pause
+    # avoids issuing a burst of requests to the community service.
+    cursor: int | None = None
+    page_number = 0
+    seen_cursors: set[int] = set()
+    while page_number < 600:
+        query = "perPage=100"
+        if cursor is not None:
+            query += f"&cursor={cursor}"
+        page = _request_json(
+            f"{API_BASE}{collection_id}/beatmapsV2?{query}",
+            timeout=45,
+        )
+        page_number += 1
+        for beatmap in page.get("beatmaps", []) or []:
+            if not isinstance(beatmap, dict):
+                continue
+            meta = beatmap.get("beatmapset")
+            if not isinstance(meta, dict):
+                meta = {}
+            try:
+                set_id = int(
+                    beatmap.get("beatmapset_id")
+                    or beatmap.get("beatmapsetId")
+                    or meta.get("id")
+                )
+            except (TypeError, ValueError):
+                continue
+            record = records.get(set_id)
+            if record is None:
+                record = {"checksums": [], "beatmap_ids": [], "title": "", "artist": "", "creator": ""}
+                records[set_id] = record
+            title = str(meta.get("title") or meta.get("title_unicode") or beatmap.get("title") or "").strip()
+            artist = str(meta.get("artist") or meta.get("artist_unicode") or beatmap.get("artist") or "").strip()
+            creator = str(meta.get("creator") or beatmap.get("creator") or "").strip()
+            if title:
+                record["title"] = title
+            if artist:
+                record["artist"] = artist
+            if creator:
+                record["creator"] = creator
+            try:
+                beatmap_id = int(beatmap.get("id"))
+                if beatmap_id not in record["beatmap_ids"]:
+                    record["beatmap_ids"].append(beatmap_id)
+            except (TypeError, ValueError):
+                pass
+            checksum = str(beatmap.get("checksum") or "").strip().lower()
+            if re.fullmatch(r"[0-9a-f]{32}", checksum) and checksum not in record["checksums"]:
+                record["checksums"].append(checksum)
+
+        has_more = bool(page.get("hasMore", page.get("has_more", False)))
+        next_cursor = page.get("nextPageCursor", page.get("next_page_cursor"))
+        if not has_more or next_cursor is None:
+            break
+        try:
+            cursor = int(next_cursor)
+        except (TypeError, ValueError):
+            break
+        if cursor in seen_cursors:
+            break
+        seen_cursors.add(cursor)
+        time.sleep(1.0)
+    else:
+        raise CollectError("Collection metadata exceeded the 60,000-difficulty safety limit.")
+
+    beatmapsets = [
+        BeatmapSet(
             set_id=set_id,
-            checksums=tuple(dict.fromkeys(checksums)),
-            beatmap_ids=tuple(beatmap_ids),
-        ))
+            checksums=tuple(dict.fromkeys(record["checksums"])),
+            beatmap_ids=tuple(dict.fromkeys(record["beatmap_ids"])),
+            title=record["title"],
+            artist=record["artist"],
+            creator=record["creator"],
+        )
+        for set_id, record in records.items()
+    ]
 
     uploader = data.get("uploader") or {}
     if not isinstance(uploader, dict):
@@ -148,14 +250,11 @@ def fetch_collection(value: str) -> Collection:
     description = str(data.get("description") or "").strip()
     unknown = data.get("unknownChecksums") or []
     unknown_ids: list[int] = []
-    for value in unknown:
+    for unknown_id in unknown:
         try:
-            unknown_ids.append(int(value))
+            unknown_ids.append(int(unknown_id))
         except (TypeError, ValueError):
             continue
-
-    if not beatmapsets:
-        raise CollectError("This collection contains no downloadable beatmapsets.")
 
     return Collection(
         collection_id=collection_id,
@@ -363,10 +462,18 @@ def download_collection(
                 cancelled += 1
             else:
                 failed += 1
-                failures.append({"set_id": set_id, "reason": detail})
+                pass
+            mapset = next((item for item in collection.beatmapsets if item.set_id == set_id), None)
+            map_name = mapset.display_name if mapset else f"Beatmapset {set_id}"
+            if status == "failed":
+                failures.append({"set_id": set_id, "name": map_name, "reason": detail})
             emit("progress", completed=completed, total=total,
                  downloaded=downloaded, skipped=skipped, failed=failed,
-                 cancelled=cancelled, set_id=set_id, status=status, detail=detail)
+                 cancelled=cancelled, set_id=set_id, map_name=map_name,
+                 artist=mapset.artist if mapset else "",
+                 title=mapset.title if mapset else "",
+                 creator=mapset.creator if mapset else "",
+                 status=status, detail=detail)
 
     db_path = None
     db_error = None
