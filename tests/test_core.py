@@ -109,6 +109,12 @@ class CoreTests(unittest.TestCase):
         self.assertIn("download_collection(location.href)", TOOLBAR_SCRIPT)
         self.assertIn("App accepted it", TOOLBAR_SCRIPT)
 
+    def test_browser_toolbar_javascript_uses_real_template_literal(self):
+        self.assertIn("style.textContent = `", TOOLBAR_SCRIPT)
+        self.assertIn("${barId}", TOOLBAR_SCRIPT)
+        self.assertNotIn("\\`", TOOLBAR_SCRIPT)
+        self.assertNotIn("\\${barId}", TOOLBAR_SCRIPT)
+
     def test_extract_numeric_or_url_id(self):
         self.assertEqual(core.extract_collection_id("1867"), 1867)
         self.assertEqual(core.extract_collection_id("https://osucollector.com/collections/1867/aim-control"), 1867)
