@@ -1,10 +1,11 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 import core
-from collector_browser import collection_id_from_url
+from collector_browser import CollectorBridge, collection_id_from_url
 
 
 SAMPLE = {
@@ -78,6 +79,30 @@ class CoreTests(unittest.TestCase):
         self.assertIsNone(collection_id_from_url("https://example.com/collections/42"))
         self.assertIsNone(collection_id_from_url("https://osucollector.com/users/42"))
         self.assertIsNone(collection_id_from_url("javascript:alert(1)"))
+
+    def test_bridge_download_collection_validates_and_queues_download_action(self):
+        class FakeResponse:
+            status = 200
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+
+        bridge = CollectorBridge(8765, "test-token")
+        with patch("collector_browser.urlopen", return_value=FakeResponse()) as mocked:
+            result = bridge.download_collection("https://osucollector.com/collections/1867/aim-control")
+        self.assertTrue(result["ok"])
+        request = mocked.call_args.args[0]
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(json.loads(request.data)["type"], "download")
+        self.assertEqual(json.loads(request.data)["url"], "https://osucollector.com/collections/1867/aim-control")
+
+    def test_bridge_refuses_non_collection_urls_without_network_access(self):
+        bridge = CollectorBridge(8765, "test-token")
+        with patch("collector_browser.urlopen") as mocked:
+            result = bridge.download_collection("https://example.com/collections/1867")
+        self.assertFalse(result["ok"])
+        mocked.assert_not_called()
 
     def test_extract_numeric_or_url_id(self):
         self.assertEqual(core.extract_collection_id("1867"), 1867)
