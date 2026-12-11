@@ -45,15 +45,16 @@ class CollectorBridge:
         except (OSError, URLError, TimeoutError):
             return False
 
-    def select_collection(self, url: str) -> dict:
+    def download_collection(self, url: str) -> dict:
+        """Request a real download, not merely an import into the main window."""
         collection_id = collection_id_from_url(url)
         if collection_id is None:
             return {"ok": False, "message": "Open an osu!collector collection page first."}
-        sent = self._send({"type": "select", "url": url})
+        sent = self._send({"type": "download", "url": url})
         return {
             "ok": sent,
             "collection_id": collection_id,
-            "message": "Collection sent to the downloader." if sent else "The downloader is no longer available.",
+            "message": "Preparing collection download…" if sent else "The downloader is busy or no longer available.",
         }
 
     def report_error(self, message: str) -> None:
@@ -109,12 +110,27 @@ TOOLBAR_SCRIPT = r"""
     status.className = 'ziads-status';
     const use = document.createElement('button');
     use.className = 'ziads-import';
-    use.textContent = 'Use this collection ↓';
+    use.textContent = 'Download collection ↓';
     use.disabled = true;
     use.onclick = async () => {
-      const result = await window.pywebview.api.select_collection(location.href);
-      status.textContent = result.message || 'Sent to downloader';
-      if (result.ok) use.textContent = 'Sent ✓';
+      use.disabled = true;
+      use.textContent = 'Preparing…';
+      status.textContent = 'Sending collection to the downloader…';
+      try {
+        const result = await window.pywebview.api.download_collection(location.href);
+        if (result.ok) {
+          use.textContent = 'Download queued ✓';
+          status.textContent = 'Download started in Ziad’s osu! app.';
+        } else {
+          use.textContent = 'Download collection ↓';
+          use.disabled = false;
+          status.textContent = result.message || 'Could not start download.';
+        }
+      } catch (error) {
+        use.textContent = 'Download collection ↓';
+        use.disabled = false;
+        status.textContent = 'Could not contact the downloader. Try again.';
+      }
     };
     bar.append(back, forward, home, status, use);
     document.body.appendChild(bar);
@@ -125,11 +141,15 @@ TOOLBAR_SCRIPT = r"""
         : null;
       use.disabled = !match;
       if (match) {
-        status.textContent = 'Collection #' + match[1] + ' ready to import';
-        use.textContent = 'Use this collection ↓';
+        status.textContent = 'Collection #' + match[1] + ' ready · one click downloads it';
+        if (use.textContent !== 'Download queued ✓') {
+          use.textContent = 'Download collection ↓';
+          use.disabled = false;
+        }
       } else {
         status.textContent = 'Browse to a collection page';
-        use.textContent = 'Use this collection ↓';
+        use.textContent = 'Download collection ↓';
+        use.disabled = true;
       }
     };
     update();
