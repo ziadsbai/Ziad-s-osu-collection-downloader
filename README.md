@@ -46,7 +46,7 @@ The workflow runs automatically on pushes to `main` and can also be started manu
 1. Download or clone this repository.
 2. Extract the project folder if downloaded as a ZIP.
 3. Double-click `run.bat`, or run `py -3 app.py` from Command Prompt in the project folder.
-4. Click **Browse osu!collector**, open a collection, and press **Download collection** once. The app loads the maps and starts downloading automatically.
+4. Click **Browse osu!collector**, open a collection, and press **Download collection** once. The app loads the maps, switches to the Download Center, and starts downloading automatically.
 5. Or paste a collection URL/ID and use the normal Inspect / Download buttons.
 
 The app uses `pywebview` for its app-owned osu!collector browser window. On Windows, the browser uses Microsoft Edge WebView2 Runtime; it may need to be installed separately on some systems. See [Microsoft's WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
