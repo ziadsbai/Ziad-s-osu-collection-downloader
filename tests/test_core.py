@@ -104,9 +104,10 @@ class CoreTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         mocked.assert_not_called()
 
-    def test_browser_toolbar_detects_collection_routes_with_valid_javascript_regex(self):
-        self.assertIn(r"location.pathname.match(/^/collections/", TOOLBAR_SCRIPT) if False else r"location.pathname.match(/^\\/collections/", TOOLBAR_SCRIPT)
-        self.assertIn(r"location.pathname.match(/^\\/collections\\/(\\d+)(?:\\/|$)/i)", TOOLBAR_SCRIPT)
+    def test_browser_toolbar_offers_direct_download_action(self):
+        self.assertIn("Download collection", TOOLBAR_SCRIPT)
+        self.assertIn("download_collection(location.href)", TOOLBAR_SCRIPT)
+        self.assertIn("App accepted it", TOOLBAR_SCRIPT)
 
     def test_extract_numeric_or_url_id(self):
         self.assertEqual(core.extract_collection_id("1867"), 1867)
