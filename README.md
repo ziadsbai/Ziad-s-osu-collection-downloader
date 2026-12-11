@@ -1,0 +1,1 @@
+# Ziad-s-osu-collection-downloader
