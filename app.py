@@ -634,17 +634,17 @@ class OsuCollectApp(tk.Tk):
         lower.grid_rowconfigure(0, weight=1)
         preview_card = self._card(lower, padx=16, pady=13)
         preview_card.grid(row=0, column=0, sticky="nsew")
-        preview_card.grid_rowconfigure(1, weight=1)
+        preview_card.grid_rowconfigure(2, weight=1)
         preview_card.grid_columnconfigure(0, weight=1)
 
         header = tk.Frame(preview_card, bg=COLORS["panel"])
-        header.grid(row=0, column=0, sticky="ew", pady=(0, 10))
+        header.grid(row=0, column=0, sticky="ew", pady=(0, 9))
         header_left = tk.Frame(header, bg=COLORS["panel"])
         header_left.pack(side="left", fill="x", expand=True)
-        self._label(header_left, "BEATMAP PREVIEW", fg=COLORS["muted"], size=8, bold=True).pack(anchor="w")
+        self._label(header_left, "COLLECTION LIBRARY", fg=COLORS["pink"], size=8, bold=True).pack(anchor="w")
         tk.Label(
             header_left,
-            text="Every map, with its title and set ID",
+            text="Find a map, inspect its details, then save it to your library",
             bg=COLORS["panel"],
             fg=COLORS["text"],
             font=(FONT, 10, "bold"),
@@ -652,31 +652,130 @@ class OsuCollectApp(tk.Tk):
         self.preview_note = self._label(header, "Waiting for collection details", fg=COLORS["muted2"], size=8)
         self.preview_note.pack(side="right", anchor="e")
 
-        table_frame = tk.Frame(preview_card, bg=COLORS["panel"])
-        table_frame.grid(row=1, column=0, sticky="nsew")
+        filter_row = tk.Frame(preview_card, bg=COLORS["panel"])
+        filter_row.grid(row=1, column=0, sticky="ew", pady=(0, 9))
+        filter_row.grid_columnconfigure(1, weight=1)
+        self._label(filter_row, "SEARCH", fg=COLORS["muted2"], size=7, bold=True).grid(
+            row=0, column=0, sticky="w", padx=(0, 9)
+        )
+        self.map_search_entry = ttk.Entry(filter_row, textvariable=self.map_search_var, style="TEntry")
+        self.map_search_entry.grid(row=0, column=1, sticky="ew", ipady=2)
+        self.map_search_entry.configure(takefocus=True)
+        self.map_search_entry.bind("<KeyRelease>", lambda _event: self._refresh_map_browser())
+        self._label(filter_row, "SORT", fg=COLORS["muted2"], size=7, bold=True).grid(
+            row=0, column=2, sticky="w", padx=(12, 7)
+        )
+        self.map_sort_combo = ttk.Combobox(
+            filter_row,
+            textvariable=self.map_sort_var,
+            values=("Artist A–Z", "Title A–Z", "Most difficulties", "Set ID ↑", "Set ID ↓"),
+            state="readonly",
+            width=18,
+        )
+        self.map_sort_combo.grid(row=0, column=3, sticky="e")
+        self.map_sort_combo.bind("<<ComboboxSelected>>", lambda _event: self._refresh_map_browser())
+
+        browser_body = tk.Frame(preview_card, bg=COLORS["panel"])
+        browser_body.grid(row=2, column=0, sticky="nsew")
+        browser_body.grid_columnconfigure(0, weight=7, minsize=350)
+        browser_body.grid_columnconfigure(1, weight=5, minsize=250)
+        browser_body.grid_rowconfigure(0, weight=1)
+
+        table_frame = tk.Frame(
+            browser_body, bg=COLORS["surface"],
+            highlightbackground=COLORS["stroke"], highlightthickness=1,
+        )
+        table_frame.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
         table_frame.grid_rowconfigure(0, weight=1)
         table_frame.grid_columnconfigure(0, weight=1)
         self.preview_table = ttk.Treeview(
             table_frame,
-            columns=("map", "id", "diffs", "status"),
+            columns=("map", "mapper", "id", "diffs", "status"),
             show="headings",
             height=6,
+            selectmode="browse",
         )
-        self.preview_table.heading("map", text="MAP / ARTIST — TITLE")
+        self.preview_table.heading("map", text="ARTIST / TITLE")
+        self.preview_table.heading("mapper", text="MAPPER")
         self.preview_table.heading("id", text="SET ID")
-        self.preview_table.heading("diffs", text="DIFFICULTIES")
+        self.preview_table.heading("diffs", text="DIFFS")
         self.preview_table.heading("status", text="STATUS")
-        self.preview_table.column("map", width=430, minwidth=220, anchor="w")
-        self.preview_table.column("id", width=95, minwidth=85, anchor="center")
-        self.preview_table.column("diffs", width=115, minwidth=90, anchor="center")
-        self.preview_table.column("status", width=140, minwidth=110, anchor="center")
+        self.preview_table.column("map", width=260, minwidth=150, anchor="w")
+        self.preview_table.column("mapper", width=105, minwidth=75, anchor="w")
+        self.preview_table.column("id", width=78, minwidth=68, anchor="center")
+        self.preview_table.column("diffs", width=65, minwidth=54, anchor="center")
+        self.preview_table.column("status", width=90, minwidth=78, anchor="center")
         self.preview_table.tag_configure("ready", foreground=COLORS["muted"])
         self.preview_table.tag_configure("downloaded", foreground=COLORS["green"])
         self.preview_table.tag_configure("failed", foreground=COLORS["red"])
+        self.preview_table.tag_configure("collected", foreground=COLORS["pink"])
+        self.preview_table.tag_configure("skeleton", foreground=COLORS["muted2"])
         scrollbar = ttk.Scrollbar(table_frame, orient="vertical", command=self.preview_table.yview)
         self.preview_table.configure(yscrollcommand=scrollbar.set)
         self.preview_table.grid(row=0, column=0, sticky="nsew")
         scrollbar.grid(row=0, column=1, sticky="ns")
+        self.preview_table.bind("<<TreeviewSelect>>", self._on_map_selected)
+        self.preview_table.bind("<Return>", lambda _event: self._on_map_selected())
+
+        detail_card = tk.Frame(
+            browser_body, bg=COLORS["panel2"],
+            highlightbackground=COLORS["stroke"], highlightthickness=1,
+        )
+        detail_card.grid(row=0, column=1, sticky="nsew")
+        detail_card.grid_columnconfigure(0, weight=1)
+        self.detail_cover = tk.Label(
+            detail_card, text="Select a beatmap to preview its cover",
+            bg=COLORS["surface"], fg=COLORS["muted2"],
+            font=(FONT, 8), height=5, anchor="center",
+            highlightbackground=COLORS["stroke"], highlightthickness=1,
+        )
+        self.detail_cover.pack(fill="x", padx=10, pady=(10, 8))
+        self.detail_title = tk.Label(
+            detail_card, text="No map selected", bg=COLORS["panel2"],
+            fg=COLORS["text"], font=(FONT, 11, "bold"),
+            anchor="w", justify="left", wraplength=300,
+        )
+        self.detail_title.pack(fill="x", padx=11)
+        self.detail_artist = tk.Label(
+            detail_card, text="Artist —", bg=COLORS["panel2"],
+            fg=COLORS["muted"], font=(FONT, 8), anchor="w",
+        )
+        self.detail_artist.pack(fill="x", padx=11, pady=(3, 0))
+        self.detail_mapper = tk.Label(
+            detail_card, text="Mapper —", bg=COLORS["panel2"],
+            fg=COLORS["muted2"], font=(FONT, 8), anchor="w",
+        )
+        self.detail_mapper.pack(fill="x", padx=11, pady=(2, 0))
+        self.detail_stats = tk.Frame(detail_card, bg=COLORS["panel2"])
+        self.detail_stats.pack(fill="x", padx=9, pady=(8, 5))
+        self.detail_star = self._detail_stat(self.detail_stats, "STARS", "—")
+        self.detail_bpm = self._detail_stat(self.detail_stats, "BPM", "—")
+        self.detail_length = self._detail_stat(self.detail_stats, "LENGTH", "—")
+        self.detail_mods = tk.Label(
+            detail_card, text="Mods: not provided", bg=COLORS["panel2"],
+            fg=COLORS["muted2"], font=(FONT, 7), anchor="w",
+        )
+        self.detail_mods.pack(fill="x", padx=11, pady=(0, 4))
+        self.detail_difficulties = tk.Text(
+            detail_card, height=3, wrap="word", bg=COLORS["surface"],
+            fg=COLORS["muted"], insertbackground=COLORS["text"],
+            relief="flat", bd=0, font=(FONT, 8), padx=8, pady=6,
+            highlightthickness=1, highlightbackground=COLORS["stroke"],
+        )
+        self.detail_difficulties.pack(fill="both", expand=True, padx=10, pady=(0, 7))
+        self.detail_difficulties.configure(state="disabled")
+        detail_actions = tk.Frame(detail_card, bg=COLORS["panel2"])
+        detail_actions.pack(fill="x", padx=10, pady=(0, 10))
+        self.detail_collect_button = self._button(
+            detail_actions, "Collect map +", self._toggle_collected_map, primary=True, compact=True
+        )
+        self.detail_collect_button.pack(side="left", fill="x", expand=True)
+        self.detail_open_button = self._button(
+            detail_actions, "Open on osu! ↗", self._open_selected_on_osu, compact=True
+        )
+        self.detail_open_button.pack(side="left", padx=(7, 0))
+        self.detail_collect_button.configure(state="disabled")
+        self.detail_open_button.configure(state="disabled")
 
         action_row = tk.Frame(page, bg=COLORS["bg"])
         action_row.grid(row=3, column=0, sticky="ew", pady=(13, 0))
@@ -703,6 +802,8 @@ class OsuCollectApp(tk.Tk):
         self.download_button.configure(state="normal" if self.collection and not self.is_downloading else "disabled")
         if self.collection:
             self._populate_collection_preview()
+        else:
+            self._refresh_map_browser()
 
     def _populate_collection_preview(self) -> None:
         collection = self.collection
