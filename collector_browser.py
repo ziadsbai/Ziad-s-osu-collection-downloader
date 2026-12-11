@@ -108,11 +108,15 @@ TOOLBAR_SCRIPT = r"""
     home.onclick = () => location.href = 'https://osucollector.com/';
     const status = document.createElement('span');
     status.className = 'ziads-status';
+    let queuedCollectionId = null;
     const use = document.createElement('button');
     use.className = 'ziads-import';
     use.textContent = 'Download collection ↓';
     use.disabled = true;
     use.onclick = async () => {
+      const target = location.pathname.match(/^\\/collections\\/(\\d+)(?:\\/|$)/i);
+      if (!target) return;
+      queuedCollectionId = target[1];
       use.disabled = true;
       use.textContent = 'Preparing…';
       status.textContent = 'Sending collection to the downloader…';
@@ -120,13 +124,15 @@ TOOLBAR_SCRIPT = r"""
         const result = await window.pywebview.api.download_collection(location.href);
         if (result.ok) {
           use.textContent = 'Download queued ✓';
-          status.textContent = 'Download started in Ziad’s osu! app.';
+          status.textContent = 'App accepted it · loading maps before download…';
         } else {
+          queuedCollectionId = null;
           use.textContent = 'Download collection ↓';
           use.disabled = false;
           status.textContent = result.message || 'Could not start download.';
         }
       } catch (error) {
+        queuedCollectionId = null;
         use.textContent = 'Download collection ↓';
         use.disabled = false;
         status.textContent = 'Could not contact the downloader. Try again.';
@@ -139,14 +145,18 @@ TOOLBAR_SCRIPT = r"""
       const match = location.hostname.toLowerCase().replace(/^www\\./, '') === 'osucollector.com'
         ? location.pathname.match(/^\\/collections\\/(\\d+)(?:\\/|$)/i)
         : null;
-      use.disabled = !match;
       if (match) {
-        status.textContent = 'Collection #' + match[1] + ' ready · one click downloads it';
-        if (use.textContent !== 'Download queued ✓') {
-          use.textContent = 'Download collection ↓';
-          use.disabled = false;
+        if (queuedCollectionId === match[1]) {
+          use.disabled = true;
+          use.textContent = 'Download queued ✓';
+          return;
         }
+        queuedCollectionId = null;
+        status.textContent = 'Collection #' + match[1] + ' ready · one click downloads it';
+        use.textContent = 'Download collection ↓';
+        use.disabled = false;
       } else {
+        queuedCollectionId = null;
         status.textContent = 'Browse to a collection page';
         use.textContent = 'Download collection ↓';
         use.disabled = true;
